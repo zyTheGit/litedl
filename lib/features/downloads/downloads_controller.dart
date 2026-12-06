@@ -117,6 +117,7 @@ class DownloadsController extends ChangeNotifier {
     required String name,
     required TargetFormat targetFormat,
     Map<String, String> headers = const {},
+    String? selectedAudioUrl,
   }) async {
     final created = await gateway.createTask(
       sourceUrl: sourceUrl,
@@ -124,6 +125,7 @@ class DownloadsController extends ChangeNotifier {
       name: name,
       targetFormat: targetFormat,
       headers: headers,
+      selectedAudioUrl: selectedAudioUrl,
     );
     await refreshTasks();
     return created;
@@ -139,8 +141,12 @@ class DownloadsController extends ChangeNotifier {
   Future<void> retryTask(String id) => gateway.retryTask(id);
   Future<void> prioritizeTask(String id) => gateway.prioritizeTask(id);
   Future<void> renameTask(String id, String newName) => gateway.renameTask(id, newName);
-  Future<void> switchQuality(String id, String variantUrl) =>
-      gateway.switchQuality(id, variantUrl);
+  Future<void> switchQuality(
+    String id,
+    String variantUrl, {
+    String? selectedAudioUrl,
+  }) =>
+      gateway.switchQuality(id, variantUrl, selectedAudioUrl: selectedAudioUrl);
 
   Future<void> deleteTask(String id, {bool deleteLocalFile = false}) async {
     await gateway.deleteTask(id, deleteLocalFile: deleteLocalFile);
@@ -305,6 +311,8 @@ bool _taskListsEqual(List<DownloadTask> a, List<DownloadTask> b) {
         x.status != y.status ||
         x.queueOrder != y.queueOrder ||
         x.selectedVariantUrl != y.selectedVariantUrl ||
+        x.selectedAudioUrl != y.selectedAudioUrl ||
+        x.audioLabel != y.audioLabel ||
         x.qualityLabel != y.qualityLabel ||
         x.codecLabel != y.codecLabel ||
         x.targetFormat != y.targetFormat ||

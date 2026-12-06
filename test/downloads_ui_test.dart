@@ -92,6 +92,7 @@ class FakeDownloadEngineGateway implements DownloadEngineGateway {
     required String name,
     required TargetFormat targetFormat,
     Map<String, String> headers = const {},
+    String? selectedAudioUrl,
   }) async {
     lastCreatePayload = {
       'sourceUrl': sourceUrl,
@@ -99,6 +100,7 @@ class FakeDownloadEngineGateway implements DownloadEngineGateway {
       'name': name,
       'targetFormat': targetFormat,
       'headers': headers,
+      'selectedAudioUrl': ?selectedAudioUrl,
     };
     final created = DownloadTask(
       id: 'created_${tasks.length + 1}',
@@ -154,7 +156,11 @@ class FakeDownloadEngineGateway implements DownloadEngineGateway {
   Future<void> renameTask(String id, String newName) async {}
 
   @override
-  Future<void> switchQuality(String id, String variantUrl) async {
+  Future<void> switchQuality(
+    String id,
+    String variantUrl, {
+    String? selectedAudioUrl,
+  }) async {
     switchedTaskId = id;
     switchedVariantUrl = variantUrl;
   }
@@ -382,6 +388,8 @@ void main() {
     expect(gateway.lastUpdatedConfig?.maxBytesPerSec, 500 * 1024);
 
     // Enter custom speed 1200 KB/s
+    await tester.ensureVisible(find.byKey(const Key('applyCustomSpeedBtn')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('customSpeedInput')), '1200');
     await tester.tap(find.byKey(const Key('applyCustomSpeedBtn')));
     await tester.pumpAndSettle();

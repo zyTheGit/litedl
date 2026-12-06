@@ -619,6 +619,112 @@
     }
 
     /* Settings Page */
+    #pageSettings .app-header {
+      border-bottom: none;
+      padding-bottom: 8px;
+    }
+
+    .settings-anchor-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .settings-anchor-btn {
+      position: relative;
+      min-height: 44px;
+      padding: 0 4px;
+      font-size: var(--fs-body);
+      font-weight: 500;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      transition: color 180ms var(--ease-out);
+    }
+
+    .settings-anchor-btn::after {
+      content: '';
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 0;
+      height: 2px;
+      border-radius: 2px 2px 0 0;
+      background-color: var(--accent);
+      opacity: 0;
+      transform: scaleX(0.4);
+      transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+    }
+
+    .settings-anchor-btn.active {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .settings-anchor-btn.active::after {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+
+    .settings-scroll-body {
+      position: relative;
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 12px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .settings-panel {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .settings-panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background-color: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .settings-panel-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: var(--fs-body);
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .settings-panel-title svg {
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .settings-panel-summary {
+      font-size: var(--fs-meta);
+      font-weight: 500;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: right;
+      min-width: 0;
+    }
+
     .settings-group-label {
       padding: 18px 16px 8px;
       font-size: var(--fs-meta);
@@ -642,6 +748,67 @@
 
     .setting-row:last-child {
       border-bottom: none;
+    }
+
+    .settings-panel .setting-row {
+      position: relative;
+      padding: 14px 16px;
+      border-bottom: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .settings-panel .setting-row + .setting-row::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 16px;
+      right: 16px;
+      height: 1px;
+      background-color: var(--border-hairline);
+    }
+
+    .rule-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .rule-count {
+      font-size: var(--fs-meta);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .proxy-input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .proxy-input-row.hidden {
+      display: none;
+    }
+
+    .proxy-host-input {
+      flex: 3;
+      min-width: 0;
+    }
+
+    .proxy-port-input {
+      flex: 2;
+      min-width: 0;
+    }
+
+    .proxy-error-text {
+      font-size: var(--fs-meta);
+      color: var(--status-error);
+    }
+
+    .proxy-error-text.hidden {
+      display: none;
     }
 
     .setting-line {
@@ -1304,9 +1471,27 @@
             <div class="app-header">
               <h1>设置</h1>
             </div>
-            <div class="scroll-body">
-              <div class="settings-group-label">下载性能与网络</div>
-              <div class="settings-group">
+            <nav class="settings-anchor-bar" id="settingsAnchorBar" aria-label="设置板块定位">
+              <button class="settings-anchor-btn active" data-target="secDownload" type="button">下载</button>
+              <button class="settings-anchor-btn" data-target="secSniff" type="button">嗅探</button>
+              <button class="settings-anchor-btn" data-target="secNetwork" type="button">网络</button>
+              <button class="settings-anchor-btn" data-target="secSystem" type="button">系统</button>
+            </nav>
+            <div class="settings-scroll-body" id="settingsScrollBody">
+              <!-- Panel 1: 下载 -->
+              <section class="settings-panel" id="secDownload" aria-label="下载设置">
+                <div class="settings-panel-header">
+                  <div class="settings-panel-title">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 3v12" />
+                      <path d="m7 11 5 5 5-5" />
+                      <path d="M5 20h14" />
+                    </svg>
+                    <span>下载</span>
+                  </div>
+                  <span class="settings-panel-summary tabular" id="summaryDownload">8 线程 · MP4</span>
+                </div>
+
                 <div class="setting-row">
                   <div class="setting-line">
                     <div>
@@ -1322,7 +1507,7 @@
                   <div class="setting-line">
                     <div>
                       <div class="setting-title">最大同时下载任务数</div>
-                      <div class="setting-desc">并发任务队列上限</div>
+                      <div class="setting-desc">并发任务队列上限（支持拖拽与置顶抢占）</div>
                     </div>
                   </div>
                   <div class="seg-control full" id="concurrentSegGroup">
@@ -1357,21 +1542,6 @@
                 <div class="setting-row">
                   <div class="setting-line">
                     <div>
-                      <div class="setting-title">仅在 Wi-Fi 下下载</div>
-                      <div class="setting-desc">移动网络时自动暂停排队</div>
-                    </div>
-                    <div class="switch-hit">
-                      <button class="switch-btn on" id="wifiOnlySwitch" type="button" role="switch" aria-checked="true" aria-label="仅在 Wi-Fi 下下载"></button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="settings-group-label">编码与输出格式</div>
-              <div class="settings-group">
-                <div class="setting-row">
-                  <div class="setting-line">
-                    <div>
                       <div class="setting-title">优先选择 H.265 编码流</div>
                       <div class="setting-desc">仅选流不转码，同分辨率默认优先 H.265</div>
                     </div>
@@ -1380,6 +1550,7 @@
                     </div>
                   </div>
                 </div>
+
                 <div class="setting-row">
                   <div class="setting-line">
                     <div>
@@ -1393,39 +1564,165 @@
                     <button class="seg-btn" data-fmt="TS" type="button">TS</button>
                   </div>
                 </div>
-              </div>
 
-              <div class="settings-group-label">嗅探关键字过滤规则</div>
-              <div class="settings-group">
                 <div class="setting-row">
-                  <div class="setting-title">排除关键字（黑名单）</div>
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">默认保存目录</div>
+                      <div class="setting-desc" id="saveDirDesc">Download/LiteDL/</div>
+                    </div>
+                    <button class="btn-secondary" id="pickDirBtn" type="button">更改</button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Panel 2: 嗅探 -->
+              <section class="settings-panel" id="secSniff" aria-label="嗅探设置">
+                <div class="settings-panel-header">
+                  <div class="settings-panel-title">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M3.6 9h16.8M3.6 15h16.8" />
+                      <path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+                    </svg>
+                    <span>嗅探</span>
+                  </div>
+                  <span class="settings-panel-summary tabular" id="summarySniff">已启用 3 条规则</span>
+                </div>
+
+                <div class="setting-row">
+                  <div class="rule-header">
+                    <div class="setting-title">排除关键字（黑名单）</div>
+                    <span class="rule-count tabular" id="blacklistCountLabel">3 条 · 3 启用</span>
+                  </div>
                   <div id="settingsBlacklistContainer"></div>
                   <div class="rule-add-row">
                     <input class="field-input" id="addBlacklistInput" type="text" placeholder="添加排除词，例如 ad 或 preview" aria-label="添加排除关键字" />
                     <button class="btn-secondary" id="addBlacklistBtn" type="button">添加</button>
                   </div>
                 </div>
+
                 <div class="setting-row">
-                  <div class="setting-title">包含关键字（白名单）</div>
+                  <div class="rule-header">
+                    <div class="setting-title">包含关键字（白名单）</div>
+                    <span class="rule-count tabular" id="whitelistCountLabel">2 条 · 0 启用</span>
+                  </div>
                   <div id="settingsWhitelistContainer"></div>
                   <div class="rule-add-row">
                     <input class="field-input" id="addWhitelistInput" type="text" placeholder="添加包含词，例如 1080 或 master" aria-label="添加包含关键字" />
                     <button class="btn-secondary" id="addWhitelistBtn" type="button">添加</button>
                   </div>
                 </div>
-              </div>
 
-              <div class="settings-group-label">存储与后台保活</div>
-              <div class="settings-group">
                 <div class="setting-row">
                   <div class="setting-line">
                     <div>
-                      <div class="setting-title">保存目录</div>
-                      <div class="setting-desc">Download/LiteDL/</div>
+                      <div class="setting-title">跨站跳转二次确认</div>
+                      <div class="setting-desc">跳转域名与当前页面不一致时先询问；关闭后直接跳转</div>
                     </div>
-                    <button class="btn-secondary" id="pickDirBtn" type="button">更改</button>
+                    <div class="switch-hit">
+                      <button class="switch-btn on" id="crossSiteSwitch" type="button" role="switch" aria-checked="true" aria-label="跨站跳转二次确认"></button>
+                    </div>
                   </div>
                 </div>
+
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">清除缓存与浏览记录</div>
+                      <div class="setting-desc tabular" id="browserHistoryDesc">网页缓存 · 浏览记录 12 条</div>
+                    </div>
+                    <button class="btn-secondary" id="clearBrowserDataBtn" type="button">清除</button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Panel 3: 网络 -->
+              <section class="settings-panel" id="secNetwork" aria-label="网络设置">
+                <div class="settings-panel-header">
+                  <div class="settings-panel-title">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                      <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                      <circle cx="12" cy="19.5" r="1" fill="currentColor" stroke="none" />
+                    </svg>
+                    <span>网络</span>
+                  </div>
+                  <span class="settings-panel-summary tabular" id="summaryNetwork">直连 · 仅 Wi-Fi</span>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">仅在 Wi-Fi 下下载</div>
+                      <div class="setting-desc">移动网络时自动暂停排队</div>
+                    </div>
+                    <div class="switch-hit">
+                      <button class="switch-btn on" id="wifiOnlySwitch" type="button" role="switch" aria-checked="true" aria-label="仅在 Wi-Fi 下下载"></button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">网络出口代理</div>
+                      <div class="setting-desc">统一作用于嗅探网页、下载引擎与在线预览；切换后自动清空旧连接</div>
+                    </div>
+                    <div class="setting-value tabular" id="proxySummaryLabel">直连</div>
+                  </div>
+                  <div class="seg-control full" id="proxyModeGroup">
+                    <button class="seg-btn active" data-mode="none" type="button">直连</button>
+                    <button class="seg-btn" data-mode="http" type="button">HTTP</button>
+                    <button class="seg-btn" data-mode="socks5" type="button">SOCKS5</button>
+                  </div>
+                  <div class="proxy-input-row hidden" id="proxyInputRow">
+                    <input class="field-input proxy-host-input" id="proxyHostInput" type="text" value="127.0.0.1" placeholder="代理主机（如 127.0.0.1）" aria-label="代理主机" />
+                    <input class="field-input proxy-port-input tabular" id="proxyPortInput" type="number" min="1" max="65535" value="7890" placeholder="端口" aria-label="代理端口" />
+                    <button class="btn-secondary" id="applyProxyBtn" type="button">应用</button>
+                  </div>
+                  <div class="proxy-error-text hidden" id="proxyErrorText"></div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">防 WebRTC 泄露 IP</div>
+                      <div class="setting-desc">禁用网页 WebRTC 连接，防止代理下泄露真实 IP（新开页面生效）</div>
+                    </div>
+                    <div class="switch-hit">
+                      <button class="switch-btn on" id="blockWebRtcSwitch" type="button" role="switch" aria-checked="true" aria-label="防 WebRTC 泄露 IP"></button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Panel 4: 系统 -->
+              <section class="settings-panel" id="secSystem" aria-label="系统设置">
+                <div class="settings-panel-header">
+                  <div class="settings-panel-title">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="3" />
+                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                    </svg>
+                    <span>系统</span>
+                  </div>
+                  <span class="settings-panel-summary" id="summarySystem">浅色</span>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">界面外观主题</div>
+                    </div>
+                  </div>
+                  <div class="seg-control full" id="themeModeGroup">
+                    <button class="seg-btn" data-theme-mode="system" type="button">跟随系统</button>
+                    <button class="seg-btn active" data-theme-mode="light" type="button">浅色</button>
+                    <button class="seg-btn" data-theme-mode="dark" type="button">深色</button>
+                  </div>
+                </div>
+
                 <div class="setting-row">
                   <div class="setting-line">
                     <div>
@@ -1435,6 +1732,7 @@
                     <span class="tabular" style="font-size: 13px; font-weight: 600; color: var(--status-completed);">已开启</span>
                   </div>
                 </div>
+
                 <div class="setting-row">
                   <div class="setting-line">
                     <div>
@@ -1444,7 +1742,7 @@
                     <button class="btn-secondary" id="batteryStatusBtn" type="button" style="color: var(--status-paused);">去设置</button>
                   </div>
                 </div>
-              </div>
+              </section>
             </div>
           </section>
 
@@ -1690,6 +1988,13 @@
           wifiOnly: true,
           preferH265: true,
           defaultFormat: 'MP4',
+          crossSiteConfirm: true,
+          blockWebRtc: true,
+          historyCount: 12,
+          proxyMode: 'none',
+          proxyHost: '127.0.0.1',
+          proxyPort: 7890,
+          themeMode: 'light',
           batteryIgnored: false
         },
         blacklist: [
@@ -1951,11 +2256,26 @@
       }
 
       /* Theme & Workbench Mode */
-      function setTheme(theme) {
+      function syncThemeModeButtons() {
+        var group = $('themeModeGroup');
+        if (!group) return;
+        group.querySelectorAll('.seg-btn').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-theme-mode') === state.settings.themeMode);
+        });
+      }
+
+      function setTheme(theme, skipModeSync) {
         state.theme = theme;
         document.documentElement.setAttribute('data-theme', theme);
         $('themeLightBtn').classList.toggle('active', theme === 'light');
         $('themeDarkBtn').classList.toggle('active', theme === 'dark');
+        if (!skipModeSync) {
+          state.settings.themeMode = theme;
+          syncThemeModeButtons();
+          if (typeof updateSettingsSummaries === 'function') {
+            updateSettingsSummaries();
+          }
+        }
       }
 
       function setMode(mode) {
@@ -1983,6 +2303,9 @@
         $('navDownloads').classList.toggle('active', tab === 'downloads');
         $('navBrowser').classList.toggle('active', tab === 'browser');
         $('navSettings').classList.toggle('active', tab === 'settings');
+        if (tab === 'settings' && typeof syncSettingsAnchorFromScroll === 'function') {
+          requestAnimationFrame(syncSettingsAnchorFromScroll);
+        }
       }
 
       $('navDownloads').addEventListener('click', function () { switchTab('downloads'); });
@@ -2918,9 +3241,99 @@
       });
 
       /* Settings Interactions */
+      var SETTINGS_SECTION_IDS = ['secDownload', 'secSniff', 'secNetwork', 'secSystem'];
+      var activeSettingsSection = 'secDownload';
+      var settingsScrollLockUntil = 0;
+      var settingsScrollRaf = 0;
+
+      function setActiveSettingsAnchor(sectionId) {
+        if (activeSettingsSection === sectionId) return;
+        activeSettingsSection = sectionId;
+        var bar = $('settingsAnchorBar');
+        if (!bar) return;
+        bar.querySelectorAll('.settings-anchor-btn').forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-target') === sectionId);
+        });
+      }
+
+      function syncSettingsAnchorFromScroll() {
+        var body = $('settingsScrollBody');
+        if (!body) return;
+        var scrollTop = body.scrollTop;
+        if (scrollTop + body.clientHeight >= body.scrollHeight - 16) {
+          setActiveSettingsAnchor(SETTINGS_SECTION_IDS[SETTINGS_SECTION_IDS.length - 1]);
+          return;
+        }
+        var current = SETTINGS_SECTION_IDS[0];
+        var threshold = scrollTop + 36;
+        for (var i = 0; i < SETTINGS_SECTION_IDS.length; i++) {
+          var el = $(SETTINGS_SECTION_IDS[i]);
+          if (el && el.offsetTop <= threshold) {
+            current = SETTINGS_SECTION_IDS[i];
+          }
+        }
+        setActiveSettingsAnchor(current);
+      }
+
+      $('settingsAnchorBar').addEventListener('click', function (e) {
+        var btn = e.target.closest('.settings-anchor-btn');
+        if (!btn) return;
+        var targetId = btn.getAttribute('data-target');
+        var targetEl = $(targetId);
+        var body = $('settingsScrollBody');
+        if (!targetEl || !body) return;
+        setActiveSettingsAnchor(targetId);
+        settingsScrollLockUntil = Date.now() + 450;
+        body.scrollTo({
+          top: Math.max(0, targetEl.offsetTop - 12),
+          behavior: 'smooth'
+        });
+      });
+
+      $('settingsScrollBody').addEventListener('scroll', function () {
+        if (Date.now() < settingsScrollLockUntil) return;
+        if (settingsScrollRaf) return;
+        settingsScrollRaf = requestAnimationFrame(function () {
+          settingsScrollRaf = 0;
+          if (Date.now() >= settingsScrollLockUntil) {
+            syncSettingsAnchorFromScroll();
+          }
+        });
+      });
+
+      function formatRuleCountText(list) {
+        if (!list.length) return '';
+        var enabled = list.filter(function (r) { return r.enabled; }).length;
+        return list.length + ' 条 · ' + enabled + ' 启用';
+      }
+
+      function getProxyModeText(mode) {
+        if (mode === 'http') return 'HTTP';
+        if (mode === 'socks5') return 'SOCKS5';
+        return '直连';
+      }
+
+      function updateSettingsSummaries() {
+        $('summaryDownload').textContent = state.settings.maxThreads + ' 线程 · ' + state.settings.defaultFormat;
+
+        var enabledRules =
+          state.blacklist.filter(function (r) { return r.enabled; }).length +
+          state.whitelist.filter(function (r) { return r.enabled; }).length;
+        $('summarySniff').textContent = enabledRules > 0 ? '已启用 ' + enabledRules + ' 条规则' : '暂无规则';
+        $('blacklistCountLabel').textContent = formatRuleCountText(state.blacklist);
+        $('whitelistCountLabel').textContent = formatRuleCountText(state.whitelist);
+
+        var proxyPart = getProxyModeText(state.settings.proxyMode);
+        $('summaryNetwork').textContent = proxyPart + (state.settings.wifiOnly ? ' · 仅 Wi-Fi' : '');
+
+        var themeLabels = { system: '跟随系统', light: '浅色', dark: '深色' };
+        $('summarySystem').textContent = themeLabels[state.settings.themeMode] || '浅色';
+      }
+
       $('threadsSlider').addEventListener('input', function (e) {
         state.settings.maxThreads = Number(e.target.value);
         $('threadsValLabel').textContent = state.settings.maxThreads + ' 线程';
+        updateSettingsSummaries();
       });
 
       $('concurrentSegGroup').addEventListener('click', function (e) {
@@ -2963,6 +3376,7 @@
           setter(next);
           el.classList.toggle('on', next);
           el.setAttribute('aria-checked', String(next));
+          updateSettingsSummaries();
           if (msgFn) showToast(msgFn(next));
         });
       }
@@ -2979,6 +3393,18 @@
         function (v) { return v ? '已开启优先 H.265 选流' : '已关闭 H.265 优先排序'; }
       );
 
+      bindSwitch('crossSiteSwitch',
+        function () { return state.settings.crossSiteConfirm; },
+        function (v) { state.settings.crossSiteConfirm = v; },
+        function (v) { return v ? '已开启跨站跳转二次确认' : '已关闭跨站跳转二次确认'; }
+      );
+
+      bindSwitch('blockWebRtcSwitch',
+        function () { return state.settings.blockWebRtc; },
+        function (v) { state.settings.blockWebRtc = v; },
+        function (v) { return v ? '已启用防 WebRTC 泄露 IP' : '已允许网页使用 WebRTC'; }
+      );
+
       $('defaultFormatGroup').addEventListener('click', function (e) {
         var btn = e.target.closest('.seg-btn');
         if (!btn) return;
@@ -2986,7 +3412,75 @@
         $('defaultFormatGroup').querySelectorAll('.seg-btn').forEach(function (b) {
           b.classList.toggle('active', b === btn);
         });
+        updateSettingsSummaries();
         showToast('默认单选输出格式已设为 ' + state.settings.defaultFormat);
+      });
+
+      $('clearBrowserDataBtn').addEventListener('click', function () {
+        state.settings.historyCount = 0;
+        $('browserHistoryDesc').textContent = '网页缓存 · 浏览记录 0 条';
+        showToast('已清除网页缓存与浏览记录');
+      });
+
+      var draftProxyMode = state.settings.proxyMode;
+      function syncProxyFormVisibility() {
+        $('proxyModeGroup').querySelectorAll('.seg-btn').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-mode') === draftProxyMode);
+        });
+        $('proxyInputRow').classList.toggle('hidden', draftProxyMode === 'none');
+      }
+
+      $('proxyModeGroup').addEventListener('click', function (e) {
+        var btn = e.target.closest('.seg-btn');
+        if (!btn) return;
+        draftProxyMode = btn.getAttribute('data-mode');
+        $('proxyErrorText').classList.add('hidden');
+        syncProxyFormVisibility();
+        if (draftProxyMode === 'none') {
+          state.settings.proxyMode = 'none';
+          $('proxySummaryLabel').textContent = '直连';
+          updateSettingsSummaries();
+          showToast('已切换为直连');
+        }
+      });
+
+      $('applyProxyBtn').addEventListener('click', function () {
+        var host = $('proxyHostInput').value.trim();
+        var port = Number($('proxyPortInput').value.trim());
+        var errEl = $('proxyErrorText');
+        if (!host) {
+          errEl.textContent = '请输入代理主机地址';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        if (!Number.isInteger(port) || port < 1 || port > 65535) {
+          errEl.textContent = '请输入有效端口（1-65535）';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        errEl.classList.add('hidden');
+        state.settings.proxyMode = draftProxyMode;
+        state.settings.proxyHost = host;
+        state.settings.proxyPort = port;
+        var label = getProxyModeText(draftProxyMode) + ' · ' + host + ':' + port;
+        $('proxySummaryLabel').textContent = label;
+        updateSettingsSummaries();
+        showToast('已应用代理：' + label);
+      });
+
+      $('themeModeGroup').addEventListener('click', function (e) {
+        var btn = e.target.closest('.seg-btn');
+        if (!btn) return;
+        var mode = btn.getAttribute('data-theme-mode');
+        state.settings.themeMode = mode;
+        syncThemeModeButtons();
+        var resolvedTheme = mode === 'system'
+          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+          : mode;
+        setTheme(resolvedTheme, true);
+        updateSettingsSummaries();
+        var modeLabel = mode === 'system' ? '跟随系统' : (mode === 'dark' ? '深色' : '浅色');
+        showToast('界面外观已切换为' + modeLabel);
       });
 
       function renderRuleList(containerId, list) {
@@ -3007,6 +3501,7 @@
             rule.enabled = !rule.enabled;
             renderRuleList(containerId, list);
             renderSniffList();
+            updateSettingsSummaries();
           });
           var txt = document.createElement('span');
           txt.textContent = rule.keyword;
@@ -3023,6 +3518,7 @@
             if (idx !== -1) list.splice(idx, 1);
             renderRuleList(containerId, list);
             renderSniffList();
+            updateSettingsSummaries();
           });
 
           item.appendChild(left);
@@ -3038,6 +3534,7 @@
         $('addBlacklistInput').value = '';
         renderRuleList('settingsBlacklistContainer', state.blacklist);
         renderSniffList();
+        updateSettingsSummaries();
       });
 
       $('addWhitelistBtn').addEventListener('click', function () {
@@ -3047,6 +3544,7 @@
         $('addWhitelistInput').value = '';
         renderRuleList('settingsWhitelistContainer', state.whitelist);
         renderSniffList();
+        updateSettingsSummaries();
       });
 
       $('pickDirBtn').addEventListener('click', function () {
@@ -3109,19 +3607,26 @@
           {
             title: '4. 设置与极简播放器',
             body:
-              '<div class="app-header"><h1>设置</h1></div>' +
-              '<div class="scroll-body">' +
-              '<div class="settings-group-label">下载性能</div>' +
-              '<div class="settings-group">' +
+              '<div class="app-header" style="border-bottom:none;padding-bottom:8px;"><h1>设置</h1></div>' +
+              '<div class="settings-anchor-bar">' +
+              '<span class="settings-anchor-btn active">下载</span>' +
+              '<span class="settings-anchor-btn">嗅探</span>' +
+              '<span class="settings-anchor-btn">网络</span>' +
+              '<span class="settings-anchor-btn">系统</span>' +
+              '</div>' +
+              '<div class="settings-scroll-body">' +
+              '<div class="settings-panel">' +
+              '<div class="settings-panel-header"><div class="settings-panel-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12" /><path d="m7 11 5 5 5-5" /><path d="M5 20h14" /></svg><span>下载</span></div><span class="settings-panel-summary tabular">8 线程 · MP4</span></div>' +
               '<div class="setting-row"><div class="setting-line"><span class="setting-title">单任务最大线程数</span><span class="setting-value tabular">8 线程</span></div></div>' +
               '<div class="setting-row"><div class="setting-line"><span class="setting-title">全局最大下载速率</span><span class="setting-value tabular">2.0 MB/s</span></div></div>' +
               '<div class="setting-row"><div class="setting-line"><span class="setting-title">优先选择 H.265 流</span><span class="setting-value">已开启</span></div></div>' +
               '<div class="setting-row"><div class="setting-line"><span class="setting-title">默认输出格式</span><span class="setting-value">MP4</span></div></div>' +
               '</div>' +
-              '<div class="settings-group-label">内置轻量播放器预览</div>' +
-              '<div style="padding: 0 16px;">' +
+              '<div class="settings-panel">' +
+              '<div class="settings-panel-header"><div class="settings-panel-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3" /></svg><span>内置轻量播放器预览</span></div><span class="settings-panel-summary tabular">1.0x</span></div>' +
+              '<div style="padding: 12px;">' +
               '<div class="player-frame-box" style="color: #F2F5F8;"><div style="font-size: 15px; font-weight: 600;">城市航拍延时_4K片段</div><div class="tabular" style="font-size: 13px; opacity: 0.82;">04:12 / 13:08 · H.265 · 1.0x</div></div>' +
-              '</div></div>'
+              '</div></div></div>'
           }
         ];
 
@@ -3147,6 +3652,9 @@
       renderSniffList();
       renderRuleList('settingsBlacklistContainer', state.blacklist);
       renderRuleList('settingsWhitelistContainer', state.whitelist);
+      syncThemeModeButtons();
+      syncProxyFormVisibility();
+      updateSettingsSummaries();
     })();
   </script>
 </body>

@@ -86,63 +86,11 @@ class BrowserTopBar extends StatelessWidget {
               Expanded(
                 child: SizedBox(
                   height: 44,
-                  child: ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: urlController,
-                    builder: (context, value, _) {
-                      return TextField(
-                        controller: urlController,
-                        focusNode: urlFocusNode,
-                        maxLines: 1,
-                        textInputAction: TextInputAction.go,
-                        onSubmitted: onSubmitted,
-                        // 点进来即全选，直接输入就能覆盖旧地址（浏览器惯例）。
-                        onTap: () {
-                          final text = urlController.text;
-                          if (text.isEmpty) return;
-                          urlController.selection = TextSelection(
-                            baseOffset: 0,
-                            extentOffset: text.length,
-                          );
-                        },
-                        style:
-                            AppTypography.body.copyWith(color: colors.textPrimary),
-                        decoration: InputDecoration(
-                          hintText: '输入网址或搜索关键词',
-                          hintStyle: AppTypography.body
-                              .copyWith(color: colors.textMuted),
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                              vertical: 10, horizontal: 12),
-                          filled: true,
-                          fillColor: colors.bgSecondary,
-                          // 有内容时出现一键清空，热区 44×44。
-                          suffixIcon: value.text.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: '清空地址',
-                                  onPressed: onClearUrl,
-                                  padding: EdgeInsets.zero,
-                                  icon: AppIcon(
-                                    AppIconKind.close,
-                                    size: 18,
-                                    color: colors.textMuted,
-                                  ),
-                                  constraints: const BoxConstraints(
-                                      minWidth: 44, minHeight: 44),
-                                ),
-                          suffixIconConstraints: const BoxConstraints(
-                              minWidth: 44, minHeight: 44),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide.none,
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide(color: colors.accent),
-                          ),
-                        ),
-                      );
-                    },
+                  child: _AddressTextField(
+                    controller: urlController,
+                    focusNode: urlFocusNode,
+                    onSubmitted: onSubmitted,
+                    onClearUrl: onClearUrl,
                   ),
                 ),
               ),
@@ -257,6 +205,117 @@ class BrowserTopBar extends StatelessWidget {
       onPressed: enabled ? onPressed : null,
       icon: flip ? Transform.flip(flipX: true, child: glyph) : glyph,
       constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+    );
+  }
+}
+
+/// 网址输入框：仅在「失焦 → 获焦」时全选，已获焦后单击可按预期定位光标。
+class _AddressTextField extends StatefulWidget {
+  const _AddressTextField({
+    required this.controller,
+    required this.focusNode,
+    required this.onSubmitted,
+    required this.onClearUrl,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onSubmitted;
+  final VoidCallback onClearUrl;
+
+  @override
+  State<_AddressTextField> createState() => _AddressTextFieldState();
+}
+
+class _AddressTextFieldState extends State<_AddressTextField> {
+  bool _wasFocused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _wasFocused = widget.focusNode.hasFocus;
+    widget.focusNode.addListener(_onFocusChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _AddressTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      oldWidget.focusNode.removeListener(_onFocusChanged);
+      _wasFocused = widget.focusNode.hasFocus;
+      widget.focusNode.addListener(_onFocusChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.focusNode.removeListener(_onFocusChanged);
+    super.dispose();
+  }
+
+  void _onFocusChanged() {
+    final hasFocus = widget.focusNode.hasFocus;
+    if (hasFocus && !_wasFocused) {
+      final text = widget.controller.text;
+      if (text.isNotEmpty) {
+        widget.controller.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: text.length,
+        );
+      }
+    }
+    _wasFocused = hasFocus;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: widget.controller,
+      builder: (context, value, _) {
+        return TextField(
+          controller: widget.controller,
+          focusNode: widget.focusNode,
+          maxLines: 1,
+          textInputAction: TextInputAction.go,
+          onSubmitted: widget.onSubmitted,
+          style: AppTypography.body.copyWith(color: colors.textPrimary),
+          decoration: InputDecoration(
+            hintText: '输入网址或搜索关键词',
+            hintStyle: AppTypography.body.copyWith(color: colors.textMuted),
+            isDense: true,
+            contentPadding:
+                const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+            filled: true,
+            fillColor: colors.bgSecondary,
+            // 有内容时出现一键清空，热区 44×44。
+            suffixIcon: value.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: '清空地址',
+                    onPressed: widget.onClearUrl,
+                    padding: EdgeInsets.zero,
+                    icon: AppIcon(
+                      AppIconKind.close,
+                      size: 18,
+                      color: colors.textMuted,
+                    ),
+                    constraints:
+                        const BoxConstraints(minWidth: 44, minHeight: 44),
+                  ),
+            suffixIconConstraints:
+                const BoxConstraints(minWidth: 44, minHeight: 44),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: colors.accent),
+            ),
+          ),
+        );
+      },
     );
   }
 }

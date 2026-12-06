@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:litedl/core/models/download_models.dart';
+import 'package:litedl/features/downloads/audio_track_selector.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/utils/formatters.dart';
@@ -72,7 +73,9 @@ class _TaskSheetState extends State<TaskSheet> {
 
   ProbeResult? _probeResult;
   List<VideoVariant> _variants = const [];
+  int _selectedVariantIndex = 0;
   String _selectedVariantUrl = '';
+  String _selectedAudioUrl = '';
   SourceType _sourceType = SourceType.m3u8;
   late TargetFormat _targetFormat;
   bool _headersExpanded = false;
@@ -101,7 +104,15 @@ class _TaskSheetState extends State<TaskSheet> {
       _sourceType = editing.sourceType;
       _variants = editing.variants;
       _selectedVariantUrl = editing.selectedVariantUrl;
+      _selectedVariantIndex = _indexOfVariant(
+        editing.selectedVariantUrl,
+        preferredAudioUrl: editing.selectedAudioUrl,
+      );
       _targetFormat = editing.targetFormat;
+      _selectedAudioUrl = _resolveAudioUrlForVariant(
+        _selectedVariant,
+        preferredUrl: editing.selectedAudioUrl,
+      );
     } else {
       _targetFormat = widget.controller.config.defaultFormat;
       if (_urlController.text.isNotEmpty) {
@@ -160,6 +171,65 @@ class _TaskSheetState extends State<TaskSheet> {
     return headers;
   }
 
+  int _indexOfVariant(String url, {String? preferredAudioUrl}) {
+    if (_variants.isEmpty) return 0;
+    final pref = preferredAudioUrl?.trim() ?? '';
+    if (pref.isNotEmpty) {
+      for (var i = 0; i < _variants.length; i++) {
+        if (_variants[i].url == url &&
+            _variants[i].audioTracks.any((t) => t.url == pref)) {
+          return i;
+        }
+      }
+    }
+    for (var i = 0; i < _variants.length; i++) {
+      if (_variants[i].url == url) return i;
+    }
+    return 0;
+  }
+
+  VideoVariant? get _selectedVariant {
+    if (_variants.isEmpty) return null;
+    if (_selectedVariantIndex >= 0 && _selectedVariantIndex < _variants.length) {
+      return _variants[_selectedVariantIndex];
+    }
+    return _variants.first;
+  }
+
+  List<AudioTrackOption> get _availableAudioTracks =>
+      _selectedVariant?.audioTracks ?? const [];
+
+  bool get _selectedHasSeparateAudio =>
+      _selectedVariant?.effectiveHasSeparateAudio == true;
+
+  String _resolveAudioUrlForVariant(VideoVariant? variant, {String? preferredUrl}) {
+    if (variant == null || variant.audioTracks.isEmpty) return '';
+    final pref = preferredUrl?.trim() ?? '';
+    if (pref.isNotEmpty) {
+      for (final track in variant.audioTracks) {
+        if (track.url == pref) return track.url;
+      }
+      final prevTrack = _findAudioTrackByUrl(pref);
+      if (prevTrack != null && prevTrack.language.isNotEmpty) {
+        for (final track in variant.audioTracks) {
+          if (track.language.toLowerCase() == prevTrack.language.toLowerCase()) {
+            return track.url;
+          }
+        }
+      }
+    }
+    return variant.defaultAudioTrack?.url ?? '';
+  }
+
+  AudioTrackOption? _findAudioTrackByUrl(String url) {
+    for (final v in _variants) {
+      for (final t in v.audioTracks) {
+        if (t.url == url) return t;
+      }
+    }
+    return null;
+  }
+
   Future<void> _probeUrl() async {
     final url = _urlController.text.trim();
     if (url.isEmpty) {
@@ -188,8 +258,16 @@ class _TaskSheetState extends State<TaskSheet> {
         return;
       }
 
+      final nextVariantUrl = result.variants.isNotEmpty
+          ? result.variants.first.url
+          : result.sourceUrl;
+      final firstVariant = result.variants.isNotEmpty ? result.variants.first : null;
+      final nextAudioUrl = firstVariant?.defaultAudioTrack?.url ?? '';
+      final separateAudio = firstVariant?.effectiveHasSeparateAudio == true;
+
       var nextFormat = _targetFormat;
-      if (result.sourceType != SourceType.m3u8 && nextFormat == TargetFormat.ts) {
+      if ((result.sourceType != SourceType.m3u8 || separateAudio) &&
+          nextFormat == TargetFormat.ts) {
         nextFormat = result.sourceType == SourceType.mkv ? TargetFormat.mkv : TargetFormat.mp4;
       }
 
@@ -197,7 +275,9 @@ class _TaskSheetState extends State<TaskSheet> {
         _probeResult = result;
         _sourceType = result.sourceType;
         _variants = result.variants;
-        _selectedVariantUrl = result.variants.isNotEmpty ? result.variants.first.url : result.sourceUrl;
+        _selectedVariantIndex = 0;
+        _selectedVariantUrl = nextVariantUrl;
+        _selectedAudioUrl = nextAudioUrl;
         _targetFormat = nextFormat;
         if (_nameController.text.trim().isEmpty) {
           _nameController.text = result.suggestedName;
@@ -216,7 +296,10 @@ class _TaskSheetState extends State<TaskSheet> {
   Future<void> _submit() async {
     if (widget.isSwitchMode) {
       final task = widget.editingTask!;
-      if (_selectedVariantUrl.isEmpty || _selectedVariantUrl == task.selectedVariantUrl) {
+      final variantUnchanged =
+          _selectedVariantUrl.isEmpty || _selectedVariantUrl == task.selectedVariantUrl;
+      final audioUnchanged = _selectedAudioUrl == task.selectedAudioUrl;
+      if (variantUnchanged && audioUnchanged) {
         Navigator.of(context).pop();
         return;
       }
@@ -225,7 +308,11 @@ class _TaskSheetState extends State<TaskSheet> {
         _errorMsg = null;
       });
       try {
-        await widget.controller.switchQuality(task.id, _selectedVariantUrl);
+        await widget.controller.switchQuality(
+          task.id,
+          _selectedVariantUrl,
+          selectedAudioUrl: _selectedAudioUrl.isNotEmpty ? _selectedAudioUrl : null,
+        );
         if (mounted) Navigator.of(context).pop();
       } catch (e) {
         if (!mounted) return;
@@ -264,6 +351,7 @@ class _TaskSheetState extends State<TaskSheet> {
         name: name,
         targetFormat: _targetFormat,
         headers: _collectHeaders(),
+        selectedAudioUrl: _selectedAudioUrl.isNotEmpty ? _selectedAudioUrl : null,
       );
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
@@ -296,7 +384,7 @@ class _TaskSheetState extends State<TaskSheet> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _SheetHeader(
+              TaskSheetHeader(
                 title: widget.isSwitchMode ? '切换画质' : '新建下载任务',
                 onClose: () => Navigator.of(context).pop(),
               ),
@@ -382,16 +470,34 @@ class _TaskSheetState extends State<TaskSheet> {
                               for (var i = 0; i < _variants.length; i++) ...[
                                 if (i > 0)
                                   Divider(height: 1, thickness: 1, color: colors.borderHairline),
-                                _VariantOptionRow(
+                                TaskVariantOptionRow(
                                   variant: _variants[i],
-                                  selected: _variants[i].url == _selectedVariantUrl,
+                                  selected: i == _selectedVariantIndex,
                                   onTap: () => setState(() {
-                                    _selectedVariantUrl = _variants[i].url;
+                                    final nextVariant = _variants[i];
+                                    _selectedVariantIndex = i;
+                                    _selectedVariantUrl = nextVariant.url;
+                                    _selectedAudioUrl = _resolveAudioUrlForVariant(
+                                      nextVariant,
+                                      preferredUrl: _selectedAudioUrl,
+                                    );
+                                    if (nextVariant.effectiveHasSeparateAudio &&
+                                        _targetFormat == TargetFormat.ts) {
+                                      _targetFormat = TargetFormat.mp4;
+                                    }
                                   }),
                                 ),
                               ],
                             ],
                           ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      if (_availableAudioTracks.length >= 2) ...[
+                        AudioTrackSelector(
+                          tracks: _availableAudioTracks,
+                          selectedUrl: _selectedAudioUrl,
+                          onSelect: (url) => setState(() => _selectedAudioUrl = url),
                         ),
                         const SizedBox(height: 16),
                       ],
@@ -415,10 +521,12 @@ class _TaskSheetState extends State<TaskSheet> {
                             SegmentOption(
                               value: TargetFormat.ts,
                               label: 'TS',
-                              enabled: _sourceType == SourceType.m3u8,
+                              enabled: _sourceType == SourceType.m3u8 && !_selectedHasSeparateAudio,
                             ),
                           ],
                         ),
+                        if (_sourceType == SourceType.m3u8 && _selectedHasSeparateAudio)
+                          const SeparateAudioFormatHint(),
                         const SizedBox(height: 12),
                         InkWell(
                           onTap: () => setState(() => _headersExpanded = !_headersExpanded),
@@ -501,38 +609,6 @@ class _TaskSheetState extends State<TaskSheet> {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _SheetHeader extends StatelessWidget {
-  const _SheetHeader({required this.title, required this.onClose});
-  final String title;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colors.borderHairline)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: AppTypography.title.copyWith(color: colors.textPrimary),
-            ),
-          ),
-          IconButton(
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            onPressed: onClose,
-            icon: AppIcon(AppIconKind.close, size: 20, color: colors.textMuted),
-          ),
-        ],
       ),
     );
   }
@@ -621,76 +697,6 @@ class _SecondaryButton extends StatelessWidget {
           maxLines: 1,
           softWrap: false,
           style: AppTypography.metaSemiBold.copyWith(color: colors.textPrimary),
-        ),
-      ),
-    );
-  }
-}
-
-class _VariantOptionRow extends StatelessWidget {
-  const _VariantOptionRow({
-    required this.variant,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final VideoVariant variant;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final bitrate = formatBitrate(variant.bandwidth);
-    final sizeText = variant.estimatedBytes > 0 ? formatBytes(variant.estimatedBytes) : '';
-    final detail = [bitrate, sizeText].where((s) => s.isNotEmpty).join(' · ');
-    final title = variant.codecLabel != 'UNKNOWN' && variant.codecLabel.isNotEmpty
-        ? '${variant.qualityLabel} · ${variant.codecLabel}'
-        : variant.qualityLabel;
-
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 18,
-              height: 18,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: selected ? colors.accent : colors.textMuted,
-                  width: 2,
-                ),
-              ),
-              alignment: Alignment.center,
-              child: selected
-                  ? Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: colors.accent,
-                      ),
-                    )
-                  : null,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                title,
-                style: AppTypography.bodyMedium.copyWith(color: colors.textPrimary),
-              ),
-            ),
-            if (detail.isNotEmpty)
-              Text(
-                detail,
-                style: AppTypography.tabular(
-                  AppTypography.meta.copyWith(color: colors.textMuted),
-                ),
-              ),
-          ],
         ),
       ),
     );

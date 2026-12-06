@@ -21,6 +21,19 @@ const String kBrowserBlankUrl = 'about:blank';
 /// 地址栏文案：空文档显示为空串（由 hint 提示），已加载页面显示完整 URL。
 String browserUrlBarText(String url) => url == kBrowserBlankUrl ? '' : url;
 
+/// 判断当前空白文档回调是否属于启动或跳转过程中的瞬态 `about:blank`，应忽略以免清空地址栏或误停进度条。
+bool shouldIgnoreBlankNavigation({
+  required String? url,
+  required String? pendingUrl,
+  required String currentUrl,
+  required bool loading,
+}) {
+  final text = url?.trim() ?? '';
+  final isBlank = text.isEmpty || text == kBrowserBlankUrl;
+  if (!isBlank) return false;
+  return pendingUrl != null || (loading && currentUrl != kBrowserBlankUrl);
+}
+
 /// 允许在 WebView 内直接导航的协议；`baiduboxapp://`、`intent://` 等
 /// 唤起原生 App 的协议会被拦截，否则会落到 ERR_UNKNOWN_URL_SCHEME 错误页。
 const Set<String> kInAppSchemes = <String>{

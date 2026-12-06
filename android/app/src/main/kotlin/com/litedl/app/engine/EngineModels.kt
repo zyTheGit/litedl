@@ -36,6 +36,11 @@ enum class UnitStatus {
     FAILED
 }
 
+enum class UnitTrackType {
+    VIDEO,
+    AUDIO
+}
+
 data class VideoVariant(
     val url: String,
     val qualityLabel: String,
@@ -43,8 +48,14 @@ data class VideoVariant(
     val bandwidth: Long = 0L,
     val width: Int = 0,
     val height: Int = 0,
-    val estimatedBytes: Long = 0L
+    val estimatedBytes: Long = 0L,
+    val audioGroupId: String = "",
+    val audioTracks: List<AudioTrackOption> = emptyList(),
+    val hasSeparateAudio: Boolean = audioTracks.isNotEmpty()
 ) {
+    val defaultAudioTrack: AudioTrackOption?
+        get() = HlsAudioParser.selectDefaultAudioTrack(audioTracks)
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("url", url)
         put("qualityLabel", qualityLabel)
@@ -53,6 +64,11 @@ data class VideoVariant(
         put("width", width)
         put("height", height)
         put("estimatedBytes", estimatedBytes)
+        if (audioGroupId.isNotEmpty()) put("audioGroupId", audioGroupId)
+        if (audioTracks.isNotEmpty()) {
+            put("audioTracks", AudioTrackOption.listToJsonArray(audioTracks))
+        }
+        if (hasSeparateAudio) put("hasSeparateAudio", true)
     }
 
     fun toMap(): Map<String, Any?> = mapOf(
@@ -62,19 +78,28 @@ data class VideoVariant(
         "bandwidth" to bandwidth,
         "width" to width,
         "height" to height,
-        "estimatedBytes" to estimatedBytes
+        "estimatedBytes" to estimatedBytes,
+        "audioGroupId" to audioGroupId,
+        "audioTracks" to audioTracks.map { it.toMap() },
+        "hasSeparateAudio" to hasSeparateAudio
     )
 
     companion object {
-        fun fromJson(obj: JSONObject): VideoVariant = VideoVariant(
-            url = obj.optString("url", ""),
-            qualityLabel = obj.optString("qualityLabel", "未知画质"),
-            codecLabel = obj.optString("codecLabel", "UNKNOWN"),
-            bandwidth = obj.optLong("bandwidth", 0L),
-            width = obj.optInt("width", 0),
-            height = obj.optInt("height", 0),
-            estimatedBytes = obj.optLong("estimatedBytes", 0L)
-        )
+        fun fromJson(obj: JSONObject): VideoVariant {
+            val tracks = AudioTrackOption.listFromJsonArray(obj.optJSONArray("audioTracks"))
+            return VideoVariant(
+                url = obj.optString("url", ""),
+                qualityLabel = obj.optString("qualityLabel", "未知画质"),
+                codecLabel = obj.optString("codecLabel", "UNKNOWN"),
+                bandwidth = obj.optLong("bandwidth", 0L),
+                width = obj.optInt("width", 0),
+                height = obj.optInt("height", 0),
+                estimatedBytes = obj.optLong("estimatedBytes", 0L),
+                audioGroupId = obj.optString("audioGroupId", ""),
+                audioTracks = tracks,
+                hasSeparateAudio = obj.optBoolean("hasSeparateAudio", tracks.isNotEmpty())
+            )
+        }
 
         fun listToJsonString(variants: List<VideoVariant>): String {
             val arr = JSONArray()
@@ -134,7 +159,8 @@ data class SniffSummary(
     val qualityLabel: String,
     val codecLabel: String,
     val multiVariant: Boolean,
-    val isEncrypted: Boolean
+    val isEncrypted: Boolean,
+    val hasSeparateAudio: Boolean = false
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "sourceUrl" to sourceUrl,
@@ -147,7 +173,8 @@ data class SniffSummary(
         "qualityLabel" to qualityLabel,
         "codecLabel" to codecLabel,
         "multiVariant" to multiVariant,
-        "isEncrypted" to isEncrypted
+        "isEncrypted" to isEncrypted,
+        "hasSeparateAudio" to hasSeparateAudio
     )
 }
 
@@ -189,7 +216,9 @@ data class DownloadTaskRecord(
     val errorMsg: String?,
     val createdAt: Long,
     val updatedAt: Long,
-    val speedBytesPerSec: Long = 0L
+    val speedBytesPerSec: Long = 0L,
+    val selectedAudioUrl: String = "",
+    val audioLabel: String = ""
 ) {
     fun progress(): Double {
         if (status == TaskStatus.COMPLETED) return 1.0
@@ -224,7 +253,9 @@ data class DownloadTaskRecord(
         "outputPath" to outputPath,
         "errorMsg" to errorMsg,
         "createdAt" to createdAt,
-        "updatedAt" to updatedAt
+        "updatedAt" to updatedAt,
+        "selectedAudioUrl" to selectedAudioUrl,
+        "audioLabel" to audioLabel
     )
 }
 
@@ -239,7 +270,8 @@ data class DownloadUnitRecord(
     val keyIv: String?,
     val status: UnitStatus,
     val tempPath: String,
-    val retryCount: Int
+    val retryCount: Int,
+    val trackType: UnitTrackType = UnitTrackType.VIDEO
 )
 
 data class EngineConfig(

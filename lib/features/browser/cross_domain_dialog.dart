@@ -104,7 +104,7 @@ class _CrossDomainDialog extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            '可在「设置 · 嗅探浏览器」中关闭该提醒',
+            '可在「设置 · 嗅探」中关闭该提醒',
             style: AppTypography.meta.copyWith(color: colors.textMuted),
           ),
         ],

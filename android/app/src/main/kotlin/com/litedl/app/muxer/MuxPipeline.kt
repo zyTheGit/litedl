@@ -375,7 +375,7 @@ object MuxPipeline {
         }
     }
 
-    private fun buildMediaFormat(format: Format): MediaFormat? {
+    internal fun buildMediaFormat(format: Format): MediaFormat? {
         val mime = format.sampleMimeType ?: return null
         val isVideo = mime == MimeTypes.VIDEO_H264 || mime == MimeTypes.VIDEO_H265
         val isAudio = mime == MimeTypes.AUDIO_AAC
@@ -406,7 +406,7 @@ object MuxPipeline {
         return mf
     }
 
-    private fun buildMkvTrack(
+    internal fun buildMkvTrack(
         format: Format,
         trackNumber: Int
     ): SimpleMkvMuxer.MkvTrack? {

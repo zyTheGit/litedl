@@ -1,17 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive icon foreground: download arrow over a landing tray.
-     Geometry is the master 1024px artwork scaled by 0.0755 into the 108x108
-     viewport, so the whole mark stays inside the 66dp safe circle (max radius
-     32.4dp) and is never clipped by a circular launcher mask. -->
+<!-- Adaptive icon foreground: optical viewfinder + rounded play triangle with cobalt download arrow.
+     All geometry stays inside [30..78] of the 108x108 viewport (within the 66dp safe circle). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M54,32.1V62.0M54,62.9L42.2,51.1M54,62.9L65.8,51.1M38.45,75.6H69.55"
+        android:pathData="M30,41V35Q30,30 35,30H41 M67,30H73Q78,30 78,35V41 M30,67V73Q30,78 35,78H41 M78,67V73Q78,78 73,78H67"
+        android:strokeColor="#FF4C8DFF"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M47.5,78H60.5"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="8.3"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M40.5,41.0Q40.5,37.4 43.7,39.1L67.2,51.3Q70.4,53.0 67.2,54.7L43.7,66.9Q40.5,68.6 40.5,65.0Z" />
+    <path
+        android:pathData="M50.2,45.5V58.0 M45.6,53.6L50.2,58.3L54.8,53.6"
+        android:strokeColor="#FF155EEF"
+        android:strokeWidth="3.6"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 </vector>

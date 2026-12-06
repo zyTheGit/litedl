@@ -92,6 +92,7 @@ class _FakeGateway implements DownloadEngineGateway {
     required String name,
     required TargetFormat targetFormat,
     Map<String, String> headers = const {},
+    String? selectedAudioUrl,
   }) async =>
       throw UnimplementedError();
 
@@ -110,7 +111,11 @@ class _FakeGateway implements DownloadEngineGateway {
   @override
   Future<void> renameTask(String id, String newName) async {}
   @override
-  Future<void> switchQuality(String id, String variantUrl) async {}
+  Future<void> switchQuality(
+    String id,
+    String variantUrl, {
+    String? selectedAudioUrl,
+  }) async {}
   @override
   Future<List<DownloadTask>> listTasks() async => const [];
   @override

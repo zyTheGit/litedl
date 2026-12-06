@@ -51,7 +51,7 @@ void main() {
       expect(find.text('目标站点'), findsOneWidget);
       expect(find.text('www.iana.org'), findsOneWidget);
       expect(find.text('https://www.iana.org/domains/example'), findsOneWidget);
-      expect(find.text('可在「设置 · 嗅探浏览器」中关闭该提醒'), findsOneWidget);
+      expect(find.text('可在「设置 · 嗅探」中关闭该提醒'), findsOneWidget);
 
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();

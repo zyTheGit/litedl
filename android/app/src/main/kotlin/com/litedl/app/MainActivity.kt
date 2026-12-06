@@ -250,7 +250,8 @@ class MainActivity : FlutterActivity() {
                         "switchQuality" -> {
                             val id = call.argument<String>("id").orEmpty()
                             val variantUrl = call.argument<String>("variantUrl").orEmpty()
-                            engine.switchQuality(id, variantUrl)
+                            val selectedAudioUrl = call.argument<String>("selectedAudioUrl")
+                            engine.switchQuality(id, variantUrl, selectedAudioUrl)
                             null
                         }
                         "listTasks" -> engine.listTasks()

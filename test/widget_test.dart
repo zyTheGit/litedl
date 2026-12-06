@@ -26,7 +26,8 @@ void main() {
 
     await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
-    expect(find.text('下载性能与网络'), findsOneWidget);
+    expect(find.byKey(const Key('settingsAnchorBar')), findsOneWidget);
+    expect(find.byKey(const Key('settingsPanelDownload')), findsOneWidget);
   });
 
   testWidgets('系统栏隐藏（沉浸式播放器）时主壳布局不随 padding 归零抖动', (tester) async {

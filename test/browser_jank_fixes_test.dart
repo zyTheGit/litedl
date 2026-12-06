@@ -80,6 +80,7 @@ class _MemGateway implements DownloadEngineGateway {
     required String name,
     required TargetFormat targetFormat,
     Map<String, String> headers = const {},
+    String? selectedAudioUrl,
   }) =>
       throw UnimplementedError();
 
@@ -105,7 +106,11 @@ class _MemGateway implements DownloadEngineGateway {
   Future<void> renameTask(String id, String newName) async {}
 
   @override
-  Future<void> switchQuality(String id, String variantUrl) async {}
+  Future<void> switchQuality(
+    String id,
+    String variantUrl, {
+    String? selectedAudioUrl,
+  }) async {}
 
   @override
   Future<void> openBatteryOptimizationSettings() async {}

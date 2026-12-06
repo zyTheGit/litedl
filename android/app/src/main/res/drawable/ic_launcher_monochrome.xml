@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome adaptive icon for Android 13+ themed launchers: arrow punched out via evenOdd fill. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M30,41V35Q30,30 35,30H41 M67,30H73Q78,30 78,35V41 M30,67V73Q30,78 35,78H41 M78,67V73Q78,78 73,78H67 M47.5,78H60.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M40.5,41.0Q40.5,37.4 43.7,39.1L67.2,51.3Q70.4,53.0 67.2,54.7L43.7,66.9Q40.5,68.6 40.5,65.0Z M48.4,45.2H52.0V53.0H55.3L50.2,59.2L45.1,53.0H48.4Z" />
+</vector>

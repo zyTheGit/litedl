@@ -8,15 +8,13 @@ import android.database.sqlite.SQLiteOpenHelper
 
 class TaskDatabase(context: Context) : SQLiteOpenHelper(
     context,
-    DB_NAME,
+    TaskDatabaseSchema.DB_NAME,
     null,
-    DB_VERSION
+    TaskDatabaseSchema.DB_VERSION
 ) {
     companion object {
-        private const val DB_NAME = "litedl.db"
-        private const val DB_VERSION = 1
-        private const val TABLE_TASKS = "download_tasks"
-        private const val TABLE_UNITS = "download_units"
+        private const val TABLE_TASKS = TaskDatabaseSchema.TABLE_TASKS
+        private const val TABLE_UNITS = TaskDatabaseSchema.TABLE_UNITS
     }
 
     override fun onConfigure(db: SQLiteDatabase) {
@@ -25,57 +23,10 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(
         db.enableWriteAheadLogging()
     }
 
-    override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL(
-            """
-            CREATE TABLE $TABLE_TASKS (
-                id TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                source_url TEXT NOT NULL,
-                source_type TEXT NOT NULL,
-                selected_variant_url TEXT NOT NULL,
-                quality_label TEXT NOT NULL,
-                codec_label TEXT NOT NULL,
-                variants_json TEXT NOT NULL,
-                target_format TEXT NOT NULL,
-                headers_json TEXT NOT NULL,
-                status TEXT NOT NULL,
-                queue_order INTEGER NOT NULL,
-                total_bytes INTEGER NOT NULL DEFAULT 0,
-                downloaded_bytes INTEGER NOT NULL DEFAULT 0,
-                total_units INTEGER NOT NULL DEFAULT 0,
-                completed_units INTEGER NOT NULL DEFAULT 0,
-                output_path TEXT,
-                error_msg TEXT,
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-            )
-            """.trimIndent()
-        )
-        db.execSQL(
-            """
-            CREATE TABLE $TABLE_UNITS (
-                task_id TEXT NOT NULL,
-                unit_index INTEGER NOT NULL,
-                url TEXT NOT NULL,
-                range_start INTEGER NOT NULL DEFAULT 0,
-                range_end INTEGER NOT NULL DEFAULT -1,
-                downloaded_offset INTEGER NOT NULL DEFAULT 0,
-                key_url TEXT,
-                key_iv TEXT,
-                status TEXT NOT NULL,
-                temp_path TEXT NOT NULL,
-                retry_count INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (task_id, unit_index),
-                FOREIGN KEY (task_id) REFERENCES $TABLE_TASKS(id) ON DELETE CASCADE
-            )
-            """.trimIndent()
-        )
-        db.execSQL("CREATE INDEX idx_tasks_queue ON $TABLE_TASKS(queue_order, created_at)")
-        db.execSQL("CREATE INDEX idx_units_status ON $TABLE_UNITS(task_id, status)")
-    }
+    override fun onCreate(db: SQLiteDatabase) = TaskDatabaseSchema.createAll(db)
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =
+        TaskDatabaseSchema.upgrade(db, oldVersion, newVersion)
 
     @Synchronized
     fun nextQueueOrder(): Int {
@@ -317,7 +268,9 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(
         qualityLabel: String,
         codecLabel: String,
         totalBytes: Long,
-        newUnits: List<DownloadUnitRecord>
+        newUnits: List<DownloadUnitRecord>,
+        selectedAudioUrl: String = "",
+        audioLabel: String = ""
     ) {
         val db = writableDatabase
         db.beginTransaction()
@@ -326,6 +279,8 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(
                 put("selected_variant_url", selectedVariantUrl)
                 put("quality_label", qualityLabel)
                 put("codec_label", codecLabel)
+                put("selected_audio_url", selectedAudioUrl)
+                put("audio_label", audioLabel)
                 put("status", TaskStatus.QUEUED.name)
                 put("total_bytes", totalBytes)
                 put("downloaded_bytes", 0L)
@@ -366,6 +321,8 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(
         put("error_msg", t.errorMsg)
         put("created_at", t.createdAt)
         put("updated_at", t.updatedAt)
+        put("selected_audio_url", t.selectedAudioUrl)
+        put("audio_label", t.audioLabel)
     }
 
     private fun unitToContentValues(u: DownloadUnitRecord): ContentValues = ContentValues().apply {
@@ -380,6 +337,7 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(
         put("status", u.status.name)
         put("temp_path", u.tempPath)
         put("retry_count", u.retryCount)
+        put("track_type", u.trackType.name)
     }
 
     private fun cursorToTask(c: Cursor): DownloadTaskRecord = DownloadTaskRecord(
@@ -402,7 +360,9 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(
         outputPath = c.getString(c.getColumnIndexOrThrow("output_path")),
         errorMsg = c.getString(c.getColumnIndexOrThrow("error_msg")),
         createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")),
-        updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at"))
+        updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at")),
+        selectedAudioUrl = optionalString(c, "selected_audio_url"),
+        audioLabel = optionalString(c, "audio_label")
     )
 
     private fun cursorToUnit(c: Cursor): DownloadUnitRecord = DownloadUnitRecord(
@@ -416,6 +376,15 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(
         keyIv = c.getString(c.getColumnIndexOrThrow("key_iv")),
         status = UnitStatus.valueOf(c.getString(c.getColumnIndexOrThrow("status"))),
         tempPath = c.getString(c.getColumnIndexOrThrow("temp_path")),
-        retryCount = c.getInt(c.getColumnIndexOrThrow("retry_count"))
+        retryCount = c.getInt(c.getColumnIndexOrThrow("retry_count")),
+        trackType = runCatching {
+            UnitTrackType.valueOf(optionalString(c, "track_type").ifBlank { UnitTrackType.VIDEO.name })
+        }.getOrDefault(UnitTrackType.VIDEO)
     )
+
+    private fun optionalString(c: Cursor, column: String): String {
+        val idx = c.getColumnIndex(column)
+        if (idx < 0 || c.isNull(idx)) return ""
+        return c.getString(idx).orEmpty()
+    }
 }

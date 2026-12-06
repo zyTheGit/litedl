@@ -1,4 +1,9 @@
 import 'package:flutter/foundation.dart';
+import 'package:litedl/core/models/audio_track_option.dart';
+import 'package:litedl/core/models/engine_aux_models.dart';
+
+export 'package:litedl/core/models/audio_track_option.dart';
+export 'package:litedl/core/models/engine_aux_models.dart';
 
 enum SourceType {
   m3u8('M3U8'),
@@ -70,7 +75,10 @@ class VideoVariant {
     this.width = 0,
     this.height = 0,
     this.estimatedBytes = 0,
-  });
+    this.audioGroupId = '',
+    this.audioTracks = const [],
+    bool? hasSeparateAudio,
+  }) : hasSeparateAudio = hasSeparateAudio ?? false;
 
   final String url;
   final String qualityLabel;
@@ -79,8 +87,21 @@ class VideoVariant {
   final int width;
   final int height;
   final int estimatedBytes;
+  final String audioGroupId;
+  final List<AudioTrackOption> audioTracks;
+  final bool hasSeparateAudio;
+
+  bool get effectiveHasSeparateAudio => hasSeparateAudio || audioTracks.isNotEmpty;
+
+  AudioTrackOption? get defaultAudioTrack => selectDefaultAudioTrack(audioTracks);
 
   factory VideoVariant.fromMap(Map<String, dynamic> map) {
+    final rawAudioTracks = map['audioTracks'] as List<dynamic>? ?? const [];
+    final tracks = rawAudioTracks
+        .whereType<Map<Object?, Object?>>()
+        .map((e) => AudioTrackOption.fromMap(Map<String, dynamic>.from(e)))
+        .where((t) => t.url.trim().isNotEmpty)
+        .toList();
     return VideoVariant(
       url: map['url'] as String? ?? '',
       qualityLabel: map['qualityLabel'] as String? ?? '默认画质',
@@ -89,6 +110,9 @@ class VideoVariant {
       width: (map['width'] as num?)?.toInt() ?? 0,
       height: (map['height'] as num?)?.toInt() ?? 0,
       estimatedBytes: (map['estimatedBytes'] as num?)?.toInt() ?? 0,
+      audioGroupId: map['audioGroupId'] as String? ?? '',
+      audioTracks: tracks,
+      hasSeparateAudio: map['hasSeparateAudio'] as bool? ?? tracks.isNotEmpty,
     );
   }
 
@@ -100,6 +124,9 @@ class VideoVariant {
         'width': width,
         'height': height,
         'estimatedBytes': estimatedBytes,
+        'audioGroupId': audioGroupId,
+        'audioTracks': audioTracks.map((t) => t.toMap()).toList(),
+        'hasSeparateAudio': hasSeparateAudio,
       };
 }
 
@@ -174,6 +201,8 @@ class DownloadTask {
     this.errorMsg,
     this.createdAt = 0,
     this.updatedAt = 0,
+    this.selectedAudioUrl = '',
+    this.audioLabel = '',
   });
 
   final String id;
@@ -198,9 +227,13 @@ class DownloadTask {
   final String? errorMsg;
   final int createdAt;
   final int updatedAt;
+  final String selectedAudioUrl;
+  final String audioLabel;
 
   bool get canSwitchQuality =>
-      sourceType == SourceType.m3u8 && variants.length > 1 && !status.isCompleted;
+      sourceType == SourceType.m3u8 &&
+      (variants.length > 1 || variants.any((v) => v.audioTracks.length > 1)) &&
+      !status.isCompleted;
 
   factory DownloadTask.fromMap(Map<String, dynamic> map) {
     final rawVariants = map['variants'] as List<dynamic>? ?? const [];
@@ -231,6 +264,8 @@ class DownloadTask {
       errorMsg: map['errorMsg'] as String?,
       createdAt: (map['createdAt'] as num?)?.toInt() ?? 0,
       updatedAt: (map['updatedAt'] as num?)?.toInt() ?? 0,
+      selectedAudioUrl: map['selectedAudioUrl'] as String? ?? '',
+      audioLabel: map['audioLabel'] as String? ?? '',
     );
   }
 
@@ -244,6 +279,8 @@ class DownloadTask {
     double? progress,
     int? speedBytesPerSec,
     String? errorMsg,
+    String? selectedAudioUrl,
+    String? audioLabel,
   }) {
     return DownloadTask(
       id: id,
@@ -268,6 +305,8 @@ class DownloadTask {
       errorMsg: errorMsg ?? this.errorMsg,
       createdAt: createdAt,
       updatedAt: updatedAt,
+      selectedAudioUrl: selectedAudioUrl ?? this.selectedAudioUrl,
+      audioLabel: audioLabel ?? this.audioLabel,
     );
   }
 }
@@ -311,81 +350,6 @@ class EngineConfig {
       saveDirUri: saveDirUri ?? this.saveDirUri,
     );
   }
-}
-
-@immutable
-class FilterRule {
-  const FilterRule({
-    required this.id,
-    required this.keyword,
-    required this.enabled,
-  });
-
-  final String id;
-  final String keyword;
-  final bool enabled;
-
-  FilterRule copyWith({String? keyword, bool? enabled}) => FilterRule(
-        id: id,
-        keyword: keyword ?? this.keyword,
-        enabled: enabled ?? this.enabled,
-      );
-
-  Map<String, dynamic> toMap() => {
-        'id': id,
-        'keyword': keyword,
-        'enabled': enabled,
-      };
-
-  factory FilterRule.fromMap(Map<String, dynamic> map) => FilterRule(
-        id: map['id'] as String? ?? '',
-        keyword: map['keyword'] as String? ?? '',
-        enabled: map['enabled'] as bool? ?? true,
-      );
-}
-
-/// 嗅探列表第一层静默探测结果（对应原生 `probeSniffSummary`）。
-@immutable
-class SniffSummary {
-  const SniffSummary({
-    required this.sourceUrl,
-    required this.sourceType,
-    required this.isLive,
-    required this.isDrm,
-    required this.durationSec,
-    required this.totalBytes,
-    required this.supportsRange,
-    required this.qualityLabel,
-    required this.codecLabel,
-    required this.multiVariant,
-    required this.isEncrypted,
-  });
-
-  final String sourceUrl;
-  final SourceType sourceType;
-  final bool isLive;
-  final bool isDrm;
-  final double durationSec;
-  final int totalBytes;
-  final bool supportsRange;
-  final String qualityLabel;
-  final String codecLabel;
-  final bool multiVariant;
-  final bool isEncrypted;
-
-  factory SniffSummary.fromMap(Map<String, dynamic> map) => SniffSummary(
-        sourceUrl: map['sourceUrl'] as String? ?? '',
-        sourceType: SourceType.fromWire(map['sourceType'] as String?),
-        isLive: map['isLive'] as bool? ?? false,
-        isDrm: map['isDrm'] as bool? ?? false,
-        durationSec: (map['durationSec'] as num?)?.toDouble() ?? 0.0,
-        totalBytes: (map['totalBytes'] as num?)?.toInt() ?? 0,
-        supportsRange: map['supportsRange'] as bool? ?? false,
-        qualityLabel: map['qualityLabel'] as String? ?? '',
-        codecLabel: map['codecLabel'] as String? ?? 'UNKNOWN',
-        multiVariant: map['multiVariant'] as bool? ?? false,
-        isEncrypted: map['isEncrypted'] as bool? ?? false,
-      );
 }
 
 /// 浏览器嗅探到的一条候选资源。
@@ -449,23 +413,4 @@ class SniffItem {
       isRecommended: isRecommended ?? this.isRecommended,
     );
   }
-}
-
-@immutable
-class SystemStatus {
-  const SystemStatus({
-    required this.notificationsGranted,
-    required this.batteryOptimizationIgnored,
-    required this.isWifiConnected,
-  });
-
-  final bool notificationsGranted;
-  final bool batteryOptimizationIgnored;
-  final bool isWifiConnected;
-
-  factory SystemStatus.fromMap(Map<String, dynamic> map) => SystemStatus(
-        notificationsGranted: map['notificationsGranted'] as bool? ?? true,
-        batteryOptimizationIgnored: map['batteryOptimizationIgnored'] as bool? ?? false,
-        isWifiConnected: map['isWifiConnected'] as bool? ?? true,
-      );
 }

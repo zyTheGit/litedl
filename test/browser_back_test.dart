@@ -169,4 +169,80 @@ void main() {
     await tester.pumpWidget(bar(canClosePage: false));
     expect(closeButton().onPressed, isNull);
   });
+
+  testWidgets('地址栏仅首次获焦全选，获焦后单击可精准定位光标', (tester) async {
+    final controller = await bootController();
+    final sniff = SniffController(
+      gateway: controller.gateway,
+      downloads: controller,
+    );
+    final url = TextEditingController(text: 'https://example.com/watch/video123');
+    final focus = FocusNode();
+    addTearDown(() {
+      sniff.dispose();
+      url.dispose();
+      focus.dispose();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(Brightness.light),
+        home: Scaffold(
+          body: BrowserTopBar(
+            urlController: url,
+            urlFocusNode: focus,
+            desktopUaEnabled: false,
+            canClosePage: true,
+            sniff: sniff,
+            onSubmitted: (_) {},
+            onClearUrl: () {},
+            onClosePage: () {},
+            onToggleUa: () {},
+            onBack: () {},
+            onForward: () {},
+            onReload: () {},
+            onOpenDebug: () {},
+            onOpenHistory: () {},
+            onOpenDrawer: () {},
+          ),
+        ),
+      ),
+    );
+
+    final fieldFinder = find.byType(TextField);
+
+    // 首次点击获焦（失焦 -> 获焦）：应自动全选。
+    await tester.tap(fieldFinder);
+    await tester.pump();
+    expect(focus.hasFocus, isTrue);
+    expect(url.selection, TextSelection(baseOffset: 0, extentOffset: url.text.length));
+
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // 已获焦状态下单击文字位置 1：应取消全选并折叠到点击附近。
+    final rect = tester.getRect(fieldFinder);
+    await tester.tapAt(Offset(rect.left + 40, rect.center.dy));
+    await tester.pump();
+    expect(url.selection.isCollapsed, isTrue);
+    final firstOffset = url.selection.baseOffset;
+    expect(firstOffset, greaterThan(0));
+    expect(firstOffset, lessThan(url.text.length));
+
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // 已获焦状态下单击更靠右的文字位置 2：光标应随之右移。
+    await tester.tapAt(Offset(rect.left + 120, rect.center.dy));
+    await tester.pump();
+    expect(url.selection.isCollapsed, isTrue);
+    expect(url.selection.baseOffset, greaterThan(firstOffset));
+
+    // 失焦后再次点击：应重新全选。
+    focus.unfocus();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(fieldFinder);
+    await tester.pump();
+    expect(focus.hasFocus, isTrue);
+    expect(url.selection, TextSelection(baseOffset: 0, extentOffset: url.text.length));
+  });
 }

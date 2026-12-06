@@ -70,10 +70,15 @@ class SourceProber(
         val result = probeUrl(url, headers, preferH265)
         val top = result.variants.firstOrNull()
         val isEncrypted = if (result.sourceType == SourceType.M3U8 && top != null && !result.isDrm) {
-            runCatching {
-                val media = fetchMediaPlaylist(top.url, headers)
-                media.segments.any { !it.keyUrl.isNullOrBlank() }
+            val videoEncrypted = runCatching {
+                fetchMediaPlaylist(top.url, headers).segments.any { !it.keyUrl.isNullOrBlank() }
             }.getOrDefault(false)
+            val audioEncrypted = top.defaultAudioTrack?.let { audio ->
+                runCatching {
+                    fetchMediaPlaylist(audio.url, headers).segments.any { !it.keyUrl.isNullOrBlank() }
+                }.getOrDefault(false)
+            } ?: false
+            videoEncrypted || audioEncrypted
         } else {
             false
         }
@@ -88,7 +93,8 @@ class SourceProber(
             qualityLabel = top?.qualityLabel ?: "原画",
             codecLabel = top?.codecLabel ?: "UNKNOWN",
             multiVariant = result.variants.size > 1,
-            isEncrypted = isEncrypted
+            isEncrypted = isEncrypted,
+            hasSeparateAudio = top?.hasSeparateAudio == true
         )
     }
 
@@ -123,6 +129,14 @@ class SourceProber(
                     isDrm = media.isDrm
                     isFmp4 = media.isFmp4
                     durationSec = media.totalDurationSec
+                }
+                firstVariant.defaultAudioTrack?.let { audioTrack ->
+                    val audioMedia = runCatching { fetchMediaPlaylist(audioTrack.url, headers) }.getOrNull()
+                    if (audioMedia != null) {
+                        isLive = isLive || audioMedia.isLive
+                        isDrm = isDrm || audioMedia.isDrm
+                        if (durationSec <= 0.0) durationSec = audioMedia.totalDurationSec
+                    }
                 }
             }
 
@@ -176,56 +190,7 @@ class SourceProber(
         baseUrl: String,
         text: String,
         preferH265: Boolean
-    ): List<VideoVariant> {
-        val lines = text.lines()
-        val variants = ArrayList<VideoVariant>()
-        var pendingAttrs: Map<String, String>? = null
-
-        for (rawLine in lines) {
-            val line = rawLine.trim()
-            if (line.isEmpty()) continue
-            if (line.startsWith("#EXT-X-STREAM-INF:", ignoreCase = true)) {
-                pendingAttrs = parseAttributes(line.substringAfter(':'))
-            } else if (!line.startsWith("#") && pendingAttrs != null) {
-                val attrs = pendingAttrs
-                pendingAttrs = null
-                val resolvedUrl = resolveUrl(baseUrl, line)
-                val bandwidth = attrs["BANDWIDTH"]?.toLongOrNull() ?: 0L
-                val resolution = attrs["RESOLUTION"] ?: ""
-                val (width, height) = parseResolution(resolution)
-                val codecs = attrs["CODECS"] ?: ""
-                val codecLabel = detectCodecLabel(codecs)
-                val qualityLabel = when {
-                    height > 0 -> "${height}p"
-                    bandwidth > 0L -> "${(bandwidth / 1000L).coerceAtLeast(1L)}kbps"
-                    else -> "默认画质"
-                }
-                variants.add(
-                    VideoVariant(
-                        url = resolvedUrl,
-                        qualityLabel = qualityLabel,
-                        codecLabel = codecLabel,
-                        bandwidth = bandwidth,
-                        width = width,
-                        height = height
-                    )
-                )
-            }
-        }
-
-        return variants.sortedWith { a, b ->
-            val heightCmp = b.height.compareTo(a.height)
-            if (heightCmp != 0) return@sortedWith heightCmp
-
-            if (preferH265) {
-                val aHevc = if (a.codecLabel == "H.265") 1 else 0
-                val bHevc = if (b.codecLabel == "H.265") 1 else 0
-                val codecCmp = bHevc.compareTo(aHevc)
-                if (codecCmp != 0) return@sortedWith codecCmp
-            }
-            b.bandwidth.compareTo(a.bandwidth)
-        }
-    }
+    ): List<VideoVariant> = HlsAudioParser.parseMasterVariants(baseUrl, text, preferH265, ::resolveUrl)
 
     internal fun parseMediaPlaylistText(baseUrl: String, text: String): MediaPlaylist {
         val lines = text.lines()
@@ -435,26 +400,8 @@ class SourceProber(
         return hex.takeLast(32)
     }
 
-    private fun parseResolution(value: String): Pair<Int, Int> {
-        val parts = value.lowercase().split('x')
-        if (parts.size != 2) return 0 to 0
-        val w = parts[0].trim().toIntOrNull() ?: 0
-        val h = parts[1].trim().toIntOrNull() ?: 0
-        return w to h
-    }
-
-    private fun parseAttributes(attrText: String): Map<String, String> {
-        val map = LinkedHashMap<String, String>()
-        val regex = Regex("""([A-Z0-9-]+)=("([^"]*)"|[^,]*)""")
-        for (match in regex.findAll(attrText)) {
-            val key = match.groupValues[1].uppercase()
-            val quoted = match.groupValues[3]
-            val raw = match.groupValues[2]
-            val value = if (raw.startsWith("\"")) quoted else raw
-            map[key] = value.trim()
-        }
-        return map
-    }
+    private fun parseAttributes(attrText: String): Map<String, String> =
+        HlsAudioParser.parseAttributes(attrText)
 
     private fun parseTotalFromContentRange(header: String?): Long {
         if (header.isNullOrBlank()) return -1L

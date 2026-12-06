@@ -24,6 +24,7 @@ enum AppIconKind {
   volumeOff,
   ban,
   clock,
+  network,
 }
 
 class AppIcon extends StatelessWidget {
@@ -282,6 +283,30 @@ class _AppIconPainter extends CustomPainter {
         // 指针：12 点方向 40% 半径 + 4 点方向 55% 半径，与线性图标语言一致。
         canvas.drawLine(Offset(12 * s, 12 * s), Offset(12 * s, 7.4 * s), stroke);
         canvas.drawLine(Offset(12 * s, 12 * s), Offset(16.4 * s, 14.2 * s), stroke);
+      case AppIconKind.network:
+        final center = Offset(12 * s, 18.5 * s);
+        canvas.drawCircle(center, 1.3 * s, fill);
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: 5.2 * s),
+          -2.356,
+          1.571,
+          false,
+          stroke,
+        );
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: 9.2 * s),
+          -2.356,
+          1.571,
+          false,
+          stroke,
+        );
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: 13.2 * s),
+          -2.27,
+          1.40,
+          false,
+          stroke,
+        );
     }
   }
 

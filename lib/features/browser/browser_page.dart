@@ -51,7 +51,6 @@ class BrowserPage extends StatefulWidget {
 }
 
 class _BrowserPageState extends State<BrowserPage> {
-
   late final SniffController _sniff;
   late final SniffDebugLog _debugLog;
   late final SniffCaptureBridge _bridge;
@@ -152,6 +151,7 @@ class _BrowserPageState extends State<BrowserPage> {
     if (_urlController.text == text) return;
     setState(() => _urlController.text = text);
   }
+  bool _ignoreBlank(WebUri? url) => shouldIgnoreBlankNavigation(url: url?.toString(), pendingUrl: _pendingUrl, currentUrl: _currentUrl, loading: _loading);
 
   // ------------------------------------------------------------ 动作
 
@@ -187,7 +187,7 @@ class _BrowserPageState extends State<BrowserPage> {
     _navGate.allowExplicit(url);
     final web = _web;
     setState(() {
-      _urlController.text = url;
+      if (_urlController.text != url) _urlController.text = url;
       _currentUrl = url;
       _loading = InAppWebViewPlatform.instance != null;
       if (web == null) { _webMounted = true; _pendingUrl = url; }
@@ -329,22 +329,22 @@ class _BrowserPageState extends State<BrowserPage> {
       isDark: _lastDark ?? Theme.of(context).brightness == Brightness.dark,
     );
     if (_desktopUaEnabled) settings.userAgent = kDesktopUserAgent;
+    final epoch = _epoch;
     return InAppWebView(
-      key: ValueKey(_epoch),
-      initialUrlRequest: URLRequest(url: WebUri(kBrowserBlankUrl)),
+      key: ValueKey(epoch),
       initialSettings: settings,
       pullToRefreshController: _pullRefresh?.controller,
       onWebViewCreated: (controller) async {
-        _web = controller;
         await _capture.attach(controller, blockWebRtc: widget.controller.blockWebRtc);
-        final pending = _pendingUrl;
-        if (pending != null && mounted) await controller.loadUrl(urlRequest: URLRequest(url: WebUri(pending)));
-        _pendingUrl = null;
+        if (!mounted || epoch != _epoch) return;
+        _web = controller;
+        final pending = _pendingUrl; _pendingUrl = null;
+        if (pending != null) await controller.loadUrl(urlRequest: URLRequest(url: WebUri(pending)));
         unawaited(_lifecycle.sync());
       },
       onLoadStart: (controller, url) async {
+        if (_ignoreBlank(url)) return;
         final target = url?.toString() ?? kBrowserBlankUrl;
-        if (target == kBrowserBlankUrl && _pendingUrl != null) return;
         final seq = ++_loadSeq;
         // JS 跳转 / meta refresh / 302 不经过 `shouldOverrideUrlLoading`，这里兜底确认；
         // 用户拒绝时页面已回退，不能再更新地址栏与历史，也不得把已结束的进度条重新置为加载中。
@@ -362,7 +362,7 @@ class _BrowserPageState extends State<BrowserPage> {
         _history.record(target); // 只收 http/https，`about:blank` 等空文档在 log 内部被丢弃。
       },
       onLoadStop: (controller, url) async {
-        if (url?.toString() == kBrowserBlankUrl && _pendingUrl != null) return;
+        if (_ignoreBlank(url)) return;
         _finishLoading();
         if (!mounted) return;
         _bridge.recordSystem('加载完成');
@@ -382,6 +382,7 @@ class _BrowserPageState extends State<BrowserPage> {
       // 页面内跳转（链接/SPA 路由/hash）不触发 onLoadStart，这里同步地址栏。
       onUpdateVisitedHistory: (controller, url, isReload) {
         _refreshHistory(controller);
+        if (_ignoreBlank(url)) return;
         final next = url?.toString() ?? '';
         if (next.isEmpty || next == _currentUrl) return;
         setState(() => _currentUrl = next);

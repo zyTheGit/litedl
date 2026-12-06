@@ -11,6 +11,7 @@ import com.litedl.app.engine.DownloadTaskRecord
 import com.litedl.app.engine.DownloadUnitRecord
 import com.litedl.app.engine.SourceType
 import com.litedl.app.engine.TargetFormat
+import com.litedl.app.engine.UnitTrackType
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -54,7 +55,10 @@ class LosslessRemuxer(private val context: Context) {
         tempDir: File
     ): RemuxOutcome {
         return try {
+            val hasSeparateAudio = task.sourceType == SourceType.M3U8 &&
+                units.any { it.trackType == UnitTrackType.AUDIO }
             val outcome = when {
+                hasSeparateAudio -> exportDualTrackM3u8(task, units, tempDir)
                 task.sourceType == SourceType.MP4 && task.targetFormat == TargetFormat.MP4 -> {
                     exportDirectFile(task, File(tempDir, "output.part"), "mp4", "video/mp4")
                 }
@@ -113,6 +117,19 @@ class LosslessRemuxer(private val context: Context) {
         }
         sourceFile.delete()
         return RemuxOutcome.Success(path)
+    }
+
+    private fun exportDualTrackM3u8(
+        task: DownloadTaskRecord,
+        units: List<DownloadUnitRecord>,
+        tempDir: File
+    ): RemuxOutcome {
+        if (task.targetFormat == TargetFormat.TS) {
+            return RemuxOutcome.Failure("音画分离流不支持直接输出 TS 容器，请改选 MP4 或 MKV 格式")
+        }
+        return writeRemuxedOutput(task, tempDir, task.targetFormat) { outFile ->
+            DualTrackMuxPipeline.remuxDualTrack(task.targetFormat, units, tempDir, outFile)
+        }
     }
 
     private fun exportM3u8ToTs(
@@ -212,6 +229,19 @@ class LosslessRemuxer(private val context: Context) {
         tempDir: File,
         input: MuxPipeline.MuxInput,
         target: TargetFormat
+    ): RemuxOutcome = writeRemuxedOutput(task, tempDir, target) { outFile ->
+        when (target) {
+            TargetFormat.MP4 -> MuxPipeline.remuxToMp4(input, outFile)
+            TargetFormat.MKV -> MuxPipeline.remuxToMkv(input, outFile)
+            TargetFormat.TS -> throw IllegalArgumentException("TS 目标不走重封装管线")
+        }
+    }
+
+    private fun writeRemuxedOutput(
+        task: DownloadTaskRecord,
+        tempDir: File,
+        target: TargetFormat,
+        writer: (File) -> Unit
     ): RemuxOutcome {
         val (ext, mime) = when (target) {
             TargetFormat.MP4 -> "mp4" to "video/mp4"
@@ -221,11 +251,7 @@ class LosslessRemuxer(private val context: Context) {
         val outFile = File(tempDir, "output_remux.tmp")
         if (outFile.exists()) outFile.delete()
         try {
-            when (target) {
-                TargetFormat.MP4 -> MuxPipeline.remuxToMp4(input, outFile)
-                TargetFormat.MKV -> MuxPipeline.remuxToMkv(input, outFile)
-                TargetFormat.TS -> throw IllegalArgumentException("TS 目标不走重封装管线")
-            }
+            writer(outFile)
             if (!outFile.exists() || outFile.length() <= 0L) {
                 throw IllegalStateException("重封装输出为空")
             }

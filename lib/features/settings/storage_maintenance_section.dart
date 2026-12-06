@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'package:litedl/features/settings/settings_group.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 
-/// 设置页「浏览数据」分组：一键清除网页缓存与浏览记录（可选同步清除 Cookie 与登录态）。
+/// 设置页「嗅探」板块内的浏览数据清理行：一键清除网页缓存与浏览记录（可选同步清除 Cookie 与登录态）。
 class StorageMaintenanceSection extends StatefulWidget {
   const StorageMaintenanceSection({
     super.key,
@@ -141,63 +140,51 @@ class _StorageMaintenanceSectionState extends State<StorageMaintenanceSection> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SettingsGroupLabel('浏览数据'),
-        SettingsGroupSurface(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '清除缓存与浏览记录',
-                          style: AppTypography.bodyMedium
-                              .copyWith(color: colors.textPrimary),
-                        ),
-                        Text(
-                          '网页缓存 · 浏览记录 ${widget.historyCount} 条',
-                          style: AppTypography.meta
-                              .copyWith(color: colors.textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    height: 44,
-                    child: OutlinedButton(
-                      key: const Key('clearBrowserDataBtn'),
-                      onPressed: _busy ? null : _confirmAndClear,
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: colors.bgSecondary,
-                        side: BorderSide(color: colors.borderHairline),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: Text(
-                        _busy ? '清除中…' : '清除',
-                        maxLines: 1,
-                        softWrap: false,
-                        style: AppTypography.metaSemiBold
-                            .copyWith(color: colors.textPrimary),
-                      ),
-                    ),
-                  ),
-                ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '清除缓存与浏览记录',
+                  style: AppTypography.bodyMedium
+                      .copyWith(color: colors.textPrimary),
+                ),
+                Text(
+                  '网页缓存 · 浏览记录 ${widget.historyCount} 条',
+                  style: AppTypography.meta.copyWith(color: colors.textMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            height: 44,
+            child: OutlinedButton(
+              key: const Key('clearBrowserDataBtn'),
+              onPressed: _busy ? null : _confirmAndClear,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: colors.bgSecondary,
+                side: BorderSide(color: colors.borderHairline),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: Text(
+                _busy ? '清除中…' : '清除',
+                maxLines: 1,
+                softWrap: false,
+                style: AppTypography.metaSemiBold
+                    .copyWith(color: colors.textPrimary),
               ),
             ),
-          ],
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 }

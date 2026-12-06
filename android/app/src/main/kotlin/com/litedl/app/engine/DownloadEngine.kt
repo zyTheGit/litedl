@@ -86,6 +86,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
         setSaveDirResolver { config.saveDirUri }
     }
     private val worker = UnitWorker(httpClient, rateLimiter)
+    private val unitBuilder = HlsUnitBuilder(prober, httpClient)
 
     private var config: EngineConfig = loadConfig().also {
         rateLimiter.updateLimit(it.maxBytesPerSec)
@@ -218,12 +219,24 @@ class DownloadEngine private constructor(private val appContext: Context) {
             throw IllegalArgumentException("直链视频不支持 TS 输出格式")
         }
 
+        val audioTrack = if (probe.sourceType == SourceType.M3U8) {
+            HlsAudioParser.resolveAudioTrack(selectedVariant, payload["selectedAudioUrl"] as? String)
+        } else {
+            null
+        }
+        val selectedAudioUrl = audioTrack?.url.orEmpty()
+        val audioLabel = audioTrack?.displayLabel.orEmpty()
+        if (selectedAudioUrl.isNotEmpty() && targetFormat == TargetFormat.TS) {
+            throw IllegalArgumentException("音画分离流不支持 TS 输出格式，请选择 MP4 或 MKV")
+        }
+
         val taskId = UUID.randomUUID().toString()
         val tempDir = taskTempDir(taskId).apply { mkdirs() }
-        val units = buildUnitsForSource(
+        val units = unitBuilder.buildUnits(
             taskId = taskId,
             sourceType = probe.sourceType,
             selectedVariantUrl = selectedVariantUrl,
+            selectedAudioUrl = selectedAudioUrl,
             totalBytes = probe.totalBytes,
             supportsRange = probe.supportsRange,
             headers = headers,
@@ -251,7 +264,9 @@ class DownloadEngine private constructor(private val appContext: Context) {
             outputPath = null,
             errorMsg = null,
             createdAt = now,
-            updatedAt = now
+            updatedAt = now,
+            selectedAudioUrl = selectedAudioUrl,
+            audioLabel = audioLabel
         )
 
         db.insertTaskWithUnits(task, units)
@@ -353,7 +368,11 @@ class DownloadEngine private constructor(private val appContext: Context) {
         }
     }
 
-    suspend fun switchQuality(id: String, variantUrl: String) {
+    suspend fun switchQuality(
+        id: String,
+        variantUrl: String,
+        selectedAudioUrl: String? = null
+    ) {
         val task = db.getTask(id) ?: throw IllegalArgumentException("任务不存在")
         if (task.sourceType != SourceType.M3U8) {
             throw IllegalStateException("仅多码率 M3U8 支持切换画质")
@@ -361,6 +380,22 @@ class DownloadEngine private constructor(private val appContext: Context) {
         val variants = VideoVariant.listFromJsonString(task.variantsJson)
         val targetVariant = variants.firstOrNull { it.url == variantUrl }
             ?: throw IllegalArgumentException("未找到目标画质变体")
+
+        val resolvedAudio = if (!selectedAudioUrl.isNullOrBlank()) {
+            HlsAudioParser.resolveAudioTrack(targetVariant, selectedAudioUrl)
+        } else {
+            HlsAudioParser.matchPreferredAudioTrack(
+                targetVariant = targetVariant,
+                previousAudioUrl = task.selectedAudioUrl,
+                previousAudioLabel = task.audioLabel,
+                allVariants = variants
+            )
+        }
+        val nextAudioUrl = resolvedAudio?.url.orEmpty()
+        val nextAudioLabel = resolvedAudio?.displayLabel.orEmpty()
+        if (nextAudioUrl.isNotEmpty() && task.targetFormat == TargetFormat.TS) {
+            throw IllegalStateException("音画分离流不支持 TS 输出格式，无法切换至该画质")
+        }
 
         activeJobs.remove(id)?.cancel()
         liveTaskSpeeds.remove(id)
@@ -372,10 +407,11 @@ class DownloadEngine private constructor(private val appContext: Context) {
         tempDir.deleteRecursively()
         tempDir.mkdirs()
 
-        val units = buildUnitsForSource(
+        val units = unitBuilder.buildUnits(
             taskId = id,
             sourceType = SourceType.M3U8,
             selectedVariantUrl = targetVariant.url,
+            selectedAudioUrl = nextAudioUrl,
             totalBytes = targetVariant.estimatedBytes,
             supportsRange = true,
             headers = headers,
@@ -388,7 +424,9 @@ class DownloadEngine private constructor(private val appContext: Context) {
             qualityLabel = targetVariant.qualityLabel,
             codecLabel = targetVariant.codecLabel,
             totalBytes = targetVariant.estimatedBytes,
-            newUnits = units
+            newUnits = units,
+            selectedAudioUrl = nextAudioUrl,
+            audioLabel = nextAudioLabel
         )
         schedule()
         emitSnapshotNow()
@@ -640,102 +678,6 @@ class DownloadEngine private constructor(private val appContext: Context) {
             units.filter { it.status == UnitStatus.DONE }.sumOf { it.downloadedOffset }
         } else {
             units.sumOf { it.downloadedOffset }
-        }
-    }
-
-    private fun buildUnitsForSource(
-        taskId: String,
-        sourceType: SourceType,
-        selectedVariantUrl: String,
-        totalBytes: Long,
-        supportsRange: Boolean,
-        headers: Map<String, String>,
-        tempDir: File
-    ): List<DownloadUnitRecord> {
-        if (sourceType == SourceType.M3U8) {
-            val playlist = prober.fetchMediaPlaylist(selectedVariantUrl, headers)
-            if (playlist.isDrm) {
-                throw IllegalStateException("暂不支持 DRM 受保护视频")
-            }
-            if (playlist.isLive) {
-                throw IllegalStateException("暂不支持无限直播流下载")
-            }
-            if (playlist.segments.isEmpty()) {
-                throw IllegalStateException("媒体清单中未找到任何分片")
-            }
-            playlist.initMapUrl?.let { mapUrl ->
-                downloadInitMap(mapUrl, headers, File(tempDir, "init.mp4"))
-            }
-            return playlist.segments.map { seg ->
-                DownloadUnitRecord(
-                    taskId = taskId,
-                    unitIndex = seg.index,
-                    url = seg.url,
-                    rangeStart = 0L,
-                    rangeEnd = -1L,
-                    downloadedOffset = 0L,
-                    keyUrl = seg.keyUrl,
-                    keyIv = seg.keyIvHex,
-                    status = UnitStatus.PENDING,
-                    tempPath = File(tempDir, "${seg.index}.seg").absolutePath,
-                    retryCount = 0
-                )
-            }
-        }
-
-        val partPath = File(tempDir, "output.part").absolutePath
-        if (supportsRange && totalBytes > 0L) {
-            val ranges = SchedulerPolicy.computeRangeChunks(totalBytes)
-            return ranges.mapIndexed { idx, range ->
-                DownloadUnitRecord(
-                    taskId = taskId,
-                    unitIndex = idx,
-                    url = selectedVariantUrl,
-                    rangeStart = range.first,
-                    rangeEnd = range.last,
-                    downloadedOffset = 0L,
-                    keyUrl = null,
-                    keyIv = null,
-                    status = UnitStatus.PENDING,
-                    tempPath = partPath,
-                    retryCount = 0
-                )
-            }
-        }
-
-        return listOf(
-            DownloadUnitRecord(
-                taskId = taskId,
-                unitIndex = 0,
-                url = selectedVariantUrl,
-                rangeStart = 0L,
-                rangeEnd = -1L,
-                downloadedOffset = 0L,
-                keyUrl = null,
-                keyIv = null,
-                status = UnitStatus.PENDING,
-                tempPath = partPath,
-                retryCount = 0
-            )
-        )
-    }
-
-    private fun downloadInitMap(
-        url: String,
-        headers: Map<String, String>,
-        destFile: File
-    ) {
-        val builder = Request.Builder().url(url)
-        for ((k, v) in headers) {
-            if (k.isNotBlank() && v.isNotBlank()) builder.header(k, v)
-        }
-        httpClient.newCall(builder.get().build()).execute().use { resp ->
-            if (!resp.isSuccessful) return
-            resp.body?.byteStream()?.use { input ->
-                FileOutputStream(destFile).use { out ->
-                    input.copyTo(out)
-                }
-            }
         }
     }
 

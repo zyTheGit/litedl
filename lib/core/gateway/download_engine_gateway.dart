@@ -19,6 +19,7 @@ abstract class DownloadEngineGateway {
     required String name,
     required TargetFormat targetFormat,
     Map<String, String> headers = const {},
+    String? selectedAudioUrl,
   });
 
   Future<void> pauseTask(String id);
@@ -28,7 +29,7 @@ abstract class DownloadEngineGateway {
   Future<void> reorderTasks(List<String> orderedIds);
   Future<void> deleteTask(String id, {bool deleteLocalFile = false});
   Future<void> renameTask(String id, String newName);
-  Future<void> switchQuality(String id, String variantUrl);
+  Future<void> switchQuality(String id, String variantUrl, {String? selectedAudioUrl});
   Future<List<DownloadTask>> listTasks();
   Future<void> updateConfig(EngineConfig config, {ProxyConfig? proxy});
   Future<SystemStatus> checkPermissionsAndBattery();
@@ -96,6 +97,7 @@ class MethodChannelDownloadEngineGateway implements DownloadEngineGateway {
     required String name,
     required TargetFormat targetFormat,
     Map<String, String> headers = const {},
+    String? selectedAudioUrl,
   }) async {
     final result = await _methodChannel.invokeMapMethod<String, dynamic>('createTask', {
       'sourceUrl': sourceUrl,
@@ -103,6 +105,8 @@ class MethodChannelDownloadEngineGateway implements DownloadEngineGateway {
       'name': name,
       'targetFormat': targetFormat.wire,
       'headers': headers,
+      if (selectedAudioUrl != null && selectedAudioUrl.isNotEmpty)
+        'selectedAudioUrl': selectedAudioUrl,
     });
     return DownloadTask.fromMap(result ?? const <String, dynamic>{});
   }
@@ -142,10 +146,16 @@ class MethodChannelDownloadEngineGateway implements DownloadEngineGateway {
       });
 
   @override
-  Future<void> switchQuality(String id, String variantUrl) =>
+  Future<void> switchQuality(
+    String id,
+    String variantUrl, {
+    String? selectedAudioUrl,
+  }) =>
       _methodChannel.invokeMethod<void>('switchQuality', {
         'id': id,
         'variantUrl': variantUrl,
+        if (selectedAudioUrl != null && selectedAudioUrl.isNotEmpty)
+          'selectedAudioUrl': selectedAudioUrl,
       });
 
   @override
