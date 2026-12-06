@@ -1,0 +1,185 @@
+import 'package:flutter/material.dart';
+import 'package:litedl/features/browser/browser_page.dart';
+import 'package:litedl/features/downloads/downloads_controller.dart';
+import 'package:litedl/features/downloads/downloads_page.dart';
+import 'package:litedl/features/settings/settings_page.dart';
+import 'package:litedl/shared/theme/app_theme.dart';
+import 'package:litedl/shared/widgets/app_icons.dart';
+
+class LiteDlApp extends StatefulWidget {
+  const LiteDlApp({
+    super.key,
+    required this.controller,
+  });
+
+  final DownloadsController controller;
+
+  @override
+  State<LiteDlApp> createState() => _LiteDlAppState();
+}
+
+class _LiteDlAppState extends State<LiteDlApp> {
+  static final ThemeData _lightTheme = buildAppTheme(Brightness.light);
+  static final ThemeData _darkTheme = buildAppTheme(Brightness.dark);
+
+  late ThemeMode _themeMode = widget.controller.themeMode;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant LiteDlApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      _themeMode = widget.controller.themeMode;
+      widget.controller.addListener(_onControllerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    final next = widget.controller.themeMode;
+    if (next != _themeMode) {
+      setState(() => _themeMode = next);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'LiteDL',
+      debugShowCheckedModeBanner: false,
+      themeMode: _themeMode,
+      theme: _lightTheme,
+      darkTheme: _darkTheme,
+      home: _MainShell(controller: widget.controller),
+    );
+  }
+}
+
+class _MainShell extends StatefulWidget {
+  const _MainShell({required this.controller});
+  final DownloadsController controller;
+
+  @override
+  State<_MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<_MainShell> {
+  int _tabIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    // 用 viewPadding（不随系统栏显隐变化）而不是 SafeArea 所用的 padding：
+    // 播放器视图会切到 immersiveSticky 再切回 edgeToEdge，期间 padding 从
+    // 状态栏高度变 0 又变回来，若按 padding 布局，列表页会在路由转场过程中
+    // 被反复 resize，表现为"抖动"。viewPadding 在系统栏隐藏时仍保留真实遮挡
+    // 高度，布局稳定；正常显示时它与 padding 相等，视觉无差别。
+    final stablePadding = MediaQuery.viewPaddingOf(context);
+    return Scaffold(
+      backgroundColor: colors.bgCanvas,
+      body: Padding(
+        padding: EdgeInsets.only(top: stablePadding.top),
+        child: IndexedStack(
+          index: _tabIndex,
+          children: [
+            DownloadsPage(controller: widget.controller),
+            BrowserPage(
+              controller: widget.controller,
+              isActive: _tabIndex == 1,
+            ),
+            SettingsPage(controller: widget.controller),
+          ],
+        ),
+      ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: colors.bgSurface,
+          border: Border(top: BorderSide(color: colors.borderHairline)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: stablePadding.bottom),
+          child: SizedBox(
+            height: 60,
+            child: Row(
+              children: [
+                _NavTab(
+                  label: '下载',
+                  icon: AppIconKind.download,
+                  selected: _tabIndex == 0,
+                  onTap: () => setState(() => _tabIndex = 0),
+                ),
+                _NavTab(
+                  label: '嗅探',
+                  icon: AppIconKind.globe,
+                  selected: _tabIndex == 1,
+                  onTap: () => setState(() => _tabIndex = 1),
+                ),
+                _NavTab(
+                  label: '设置',
+                  icon: AppIconKind.settings,
+                  selected: _tabIndex == 2,
+                  onTap: () {
+                    setState(() => _tabIndex = 2);
+                    widget.controller.refreshSystemStatus();
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavTab extends StatelessWidget {
+  const _NavTab({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final AppIconKind icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final color = selected ? colors.accent : colors.textMuted;
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AppIcon(icon, size: 22, color: color),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: AppTypography.metaMedium.copyWith(
+                color: color,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

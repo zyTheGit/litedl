@@ -1,0 +1,324 @@
+package com.litedl.app
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import com.litedl.app.engine.DownloadEngine
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class MainActivity : FlutterActivity() {
+    companion object {
+        private const val METHOD_CHANNEL = "com.litedl.app/engine"
+        private const val EVENT_CHANNEL = "com.litedl.app/engine/events"
+        private const val REQ_POST_NOTIFICATIONS = 4001
+        private const val REQ_PICK_SAVE_DIR = 4002
+    }
+
+    private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var eventListener: ((List<Map<String, Any?>>) -> Unit)? = null
+    private var pendingSaveDirResult: MethodChannel.Result? = null
+
+    /**
+     * SAF 目录选择：允许用户选择自定义保存目录并持久化授权。
+     * FlutterActivity 基类为 android.app.Activity，不具备 ComponentActivity 的
+     * registerForActivityResult，故沿用经典 startActivityForResult 回调。
+     */
+    /**
+     * 已保存的目录树 URI 是否仍有持久化写权限。
+     * 用户撤销授权、目录被删或存储移除后为 false，调用方据此回退默认目录。
+     */
+    private fun hasPersistedWriteAccess(uriString: String): Boolean {
+        if (uriString.isEmpty()) return false
+        val target = runCatching { Uri.parse(uriString) }.getOrNull() ?: return false
+        return contentResolver.persistedUriPermissions.any {
+            it.isWritePermission && it.uri == target
+        }
+    }
+
+    private fun launchSaveDirectoryPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
+        }
+        mainScope.launch {
+            runCatching { startActivityForResult(intent, REQ_PICK_SAVE_DIR) }
+                .onFailure { e ->
+                    pendingSaveDirResult?.error(
+                        "SAF_UNAVAILABLE",
+                        e.message ?: "无法打开目录选择器",
+                        null
+                    )
+                    pendingSaveDirResult = null
+                }
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQ_PICK_SAVE_DIR) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val pending = pendingSaveDirResult
+        pendingSaveDirResult = null
+        val uri = data?.data
+        if (resultCode == RESULT_OK && uri != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            pending?.success(uri.toString())
+        } else {
+            pending?.success(null)
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val engine = DownloadEngine.getInstance(applicationContext)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                handleMethodCall(engine, call, result)
+            }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    if (events == null) return
+                    val listener: (List<Map<String, Any?>>) -> Unit = { snapshot ->
+                        mainScope.launch {
+                            events.success(snapshot)
+                        }
+                    }
+                    eventListener = listener
+                    engine.registerListener(listener)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    eventListener?.let { engine.unregisterListener(it) }
+                    eventListener = null
+                }
+            })
+    }
+
+    override fun onDestroy() {
+        eventListener?.let { DownloadEngine.getInstance(applicationContext).unregisterListener(it) }
+        eventListener = null
+        mainScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun openBatteryOptimizationSettingsFromActivity() {
+        val pm = getSystemService(PowerManager::class.java)
+        val alreadyIgnoring = pm?.isIgnoringBatteryOptimizations(packageName) == true
+        val candidates = buildList {
+            if (!alreadyIgnoring) {
+                add(
+                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                )
+            }
+            add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            add(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+            )
+        }
+        for (intent in candidates) {
+            if (intent.resolveActivity(packageManager) != null) {
+                val started = runCatching { startActivity(intent) }.isSuccess
+                if (started) return
+            }
+        }
+        throw IllegalStateException("无法打开电池优化设置")
+    }
+
+    private fun handleMethodCall(
+        engine: DownloadEngine,
+        call: MethodCall,
+        result: MethodChannel.Result
+    ) {
+        mainScope.launch {
+            // SAF 目录选择需等待用户操作，单独处理（完成后回调 result）
+            if (call.method == "pickSaveDirectory") {
+                // 防重入：先结清上一个未完成回调，避免其 Dart Future 永久挂起。
+                pendingSaveDirResult?.let { previous ->
+                    runCatching {
+                        previous.error("SAF_SUPERSEDED", "目录选择被新的请求取代", null)
+                    }
+                }
+                pendingSaveDirResult = result
+                launchSaveDirectoryPicker()
+                return@launch
+            }
+            if (call.method == "openBatteryOptimizationSettings") {
+                runCatching { openBatteryOptimizationSettingsFromActivity() }
+                    .onSuccess { result.success(null) }
+                    .onFailure { e ->
+                        result.error("BATTERY_SETTINGS_UNAVAILABLE", e.message ?: "无法打开电池优化设置", null)
+                    }
+                return@launch
+            }
+            try {
+                val response: Any? = withContext(Dispatchers.IO) {
+                    when (call.method) {
+                        "hasSaveDirAccess" -> {
+                            hasPersistedWriteAccess(
+                                call.argument<String>("saveDirUri").orEmpty()
+                            )
+                        }
+                        "probeUrl" -> {
+                            val url = call.argument<String>("url").orEmpty()
+                            val headers = extractHeaders(call.argument("headers"))
+                            engine.probeUrl(url, headers).toMap()
+                        }
+                        "probeSniffSummary" -> {
+                            val url = call.argument<String>("url").orEmpty()
+                            val headers = extractHeaders(call.argument("headers"))
+                            engine.probeSniffSummary(url, headers).toMap()
+                        }
+                        "createTask" -> {
+                            requestNotificationPermissionIfNeeded()
+                            @Suppress("UNCHECKED_CAST")
+                            val payload = (call.arguments as? Map<String, Any?>).orEmpty()
+                            engine.createTask(payload)
+                        }
+                        "pauseTask" -> {
+                            val id = call.argument<String>("id").orEmpty()
+                            engine.pauseTask(id)
+                            null
+                        }
+                        "resumeTask" -> {
+                            requestNotificationPermissionIfNeeded()
+                            val id = call.argument<String>("id").orEmpty()
+                            engine.resumeTask(id)
+                            null
+                        }
+                        "retryTask" -> {
+                            requestNotificationPermissionIfNeeded()
+                            val id = call.argument<String>("id").orEmpty()
+                            engine.retryTask(id)
+                            null
+                        }
+                        "prioritizeTask" -> {
+                            requestNotificationPermissionIfNeeded()
+                            val id = call.argument<String>("id").orEmpty()
+                            engine.prioritizeTask(id)
+                            null
+                        }
+                        "reorderTasks" -> {
+                            val ids = call.argument<List<String>>("orderedIds").orEmpty()
+                            engine.reorderTasks(ids)
+                            null
+                        }
+                        "deleteTask" -> {
+                            val id = call.argument<String>("id").orEmpty()
+                            val deleteLocal = call.argument<Boolean>("deleteLocalFile") ?: false
+                            engine.deleteTask(id, deleteLocal)
+                            null
+                        }
+                        "renameTask" -> {
+                            val id = call.argument<String>("id").orEmpty()
+                            val newName = call.argument<String>("newName").orEmpty()
+                            engine.renameTask(id, newName)
+                            null
+                        }
+                        "switchQuality" -> {
+                            val id = call.argument<String>("id").orEmpty()
+                            val variantUrl = call.argument<String>("variantUrl").orEmpty()
+                            engine.switchQuality(id, variantUrl)
+                            null
+                        }
+                        "listTasks" -> engine.listTasks()
+                        "updateConfig" -> {
+                            engine.updateConfig(
+                                maxThreads = call.argument<Int>("maxThreads") ?: 8,
+                                maxConcurrentTasks = call.argument<Int>("maxConcurrentTasks") ?: 2,
+                                maxBytesPerSec = (call.argument<Number>("maxBytesPerSec"))?.toLong() ?: 0L,
+                                wifiOnly = call.argument<Boolean>("wifiOnly") ?: true,
+                                preferH265 = call.argument<Boolean>("preferH265") ?: true,
+                                saveDirUri = call.argument<String>("saveDirUri"),
+                                proxyMode = call.argument<String>("proxyMode") ?: "NONE",
+                                proxyHost = call.argument<String>("proxyHost") ?: "",
+                                proxyPort = call.argument<Int>("proxyPort") ?: 0
+                            )
+                            null
+                        }
+                        "checkPermissionsAndBattery" -> engine.checkPermissionsAndBattery()
+                        "openExternalPlayer" -> {
+                            val path = call.argument<String>("outputPath").orEmpty()
+                            engine.openExternalPlayer(path)
+                            null
+                        }
+                        "shareFile" -> {
+                            val path = call.argument<String>("outputPath").orEmpty()
+                            engine.shareFile(path)
+                            null
+                        }
+                        else -> throw NotImplementedError("Unsupported method: ${call.method}")
+                    }
+                }
+                result.success(response)
+            } catch (e: NotImplementedError) {
+                result.notImplemented()
+            } catch (e: Exception) {
+                result.error("ENGINE_ERROR", e.message ?: "操作失败", null)
+            }
+        }
+    }
+
+    private fun extractHeaders(raw: Map<*, *>?): Map<String, String> {
+        if (raw == null) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for ((k, v) in raw) {
+            val ks = k?.toString()?.trim()
+            val vs = v?.toString()?.trim()
+            if (!ks.isNullOrEmpty() && !vs.isNullOrEmpty()) {
+                out[ks] = vs
+            }
+        }
+        return out
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                mainScope.launch {
+                    ActivityCompat.requestPermissions(
+                        this@MainActivity,
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                        REQ_POST_NOTIFICATIONS
+                    )
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,172 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:litedl/app.dart';
+import 'package:litedl/core/storage/app_settings_store.dart';
+import 'package:litedl/features/browser/browser_back_policy.dart';
+import 'package:litedl/features/browser/browser_constants.dart';
+import 'package:litedl/features/browser/browser_top_bar.dart';
+import 'package:litedl/features/browser/sniff_controller.dart';
+import 'package:litedl/shared/theme/app_theme.dart';
+import 'package:litedl/features/downloads/downloads_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'downloads_ui_test.dart';
+
+void main() {
+  group('browserUrlBarText', () {
+    test('空文档显示为空串（交给 hint 提示），真实地址原样展示', () {
+      expect(browserUrlBarText(kBrowserBlankUrl), '');
+      expect(browserUrlBarText(''), '');
+      expect(
+        browserUrlBarText('https://a.com/video/master.m3u8?t=1'),
+        'https://a.com/video/master.m3u8?t=1',
+      );
+    });
+  });
+
+  group('resolveBrowserBackIntent', () {
+    test('嗅探 Tab 在前台且有历史 → 网页回退', () {
+      expect(
+        resolveBrowserBackIntent(tabActive: true, canGoBack: true),
+        BrowserBackIntent.webViewBack,
+      );
+    });
+
+    test('嗅探 Tab 在前台但无历史 → 退出应用', () {
+      expect(
+        resolveBrowserBackIntent(tabActive: true, canGoBack: false),
+        BrowserBackIntent.exitApp,
+      );
+    });
+
+    test('嗅探 Tab 不在前台 → 不拦截，交还系统默认退出', () {
+      expect(
+        resolveBrowserBackIntent(tabActive: false, canGoBack: true),
+        BrowserBackIntent.exitApp,
+      );
+    });
+  });
+
+  Future<DownloadsController> bootController() async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await AppSettingsStore.create();
+    final controller = DownloadsController(
+      gateway: FakeDownloadEngineGateway(),
+      settingsStore: store,
+    );
+    await controller.init();
+    return controller;
+  }
+
+  testWidgets('嗅探 Tab 无历史时 PopScope 不拦截退出，后退按钮置灰', (tester) async {
+    final controller = await bootController();
+    await tester.pumpWidget(LiteDlApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('嗅探'));
+    await tester.pumpAndSettle();
+
+    final popScope = tester.widget<PopScope<dynamic>>(
+      find.byWidgetPredicate((w) => w is PopScope, skipOffstage: false),
+    );
+    expect(popScope.canPop, isTrue);
+
+    final backButton = tester.widget<IconButton>(
+      find.byWidgetPredicate(
+        (w) => w is IconButton && w.tooltip == '后退',
+        skipOffstage: false,
+      ),
+    );
+    expect(backButton.onPressed, isNull);
+  });
+
+  testWidgets('切到其它 Tab 后嗅探页不会继续吞掉系统返回', (tester) async {
+    final controller = await bootController();
+    await tester.pumpWidget(LiteDlApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('嗅探'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('下载'));
+    await tester.pumpAndSettle();
+
+    // IndexedStack 会保活嗅探页；isActive=false 时 PopScope 必须放行根路由退出。
+    final popScope = tester.widget<PopScope<dynamic>>(
+      find.byWidgetPredicate((w) => w is PopScope, skipOffstage: false),
+    );
+    expect(popScope.canPop, isTrue);
+  });
+
+  testWidgets('顶栏提供「关闭页面」，空白页时置灰', (tester) async {
+    final controller = await bootController();
+    await tester.pumpWidget(LiteDlApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('嗅探'));
+    await tester.pumpAndSettle();
+
+    final closeButton = tester.widget<IconButton>(
+      find.byWidgetPredicate(
+        (w) => w is IconButton && w.tooltip == '关闭页面',
+        skipOffstage: false,
+      ),
+    );
+    expect(closeButton.onPressed, isNull);
+    // 启动时地址栏不显示 "about:blank"，用 hint 提示输入。
+    expect(find.text('about:blank', skipOffstage: false), findsNothing);
+  });
+
+  testWidgets('地址栏清空不影响「关闭页面」可用性（判据是页面状态而非文本）', (tester) async {
+    final controller = await bootController();
+    final sniff = SniffController(
+      gateway: controller.gateway,
+      downloads: controller,
+    );
+    final url = TextEditingController();
+    final focus = FocusNode();
+    addTearDown(() {
+      sniff.dispose();
+      url.dispose();
+      focus.dispose();
+    });
+
+    Widget bar({required bool canClosePage}) => MaterialApp(
+          theme: buildAppTheme(Brightness.light),
+          home: Scaffold(
+            body: BrowserTopBar(
+              urlController: url,
+              urlFocusNode: focus,
+              desktopUaEnabled: false,
+              canClosePage: canClosePage,
+              sniff: sniff,
+              onSubmitted: (_) {},
+              onClearUrl: () {},
+              onClosePage: () {},
+              onToggleUa: () {},
+              onBack: () {},
+              onForward: () {},
+              onReload: () {},
+              onOpenDebug: () {},
+              onOpenHistory: () {},
+              onOpenDrawer: () {},
+            ),
+          ),
+        );
+
+    IconButton closeButton() => tester.widget<IconButton>(
+          find.byWidgetPredicate(
+            (w) => w is IconButton && w.tooltip == '关闭页面',
+            skipOffstage: false,
+          ),
+        );
+
+    // 已加载过页面，但用户清空了地址准备重输：关闭仍必须可点。
+    await tester.pumpWidget(bar(canClosePage: true));
+    expect(url.text, isEmpty);
+    expect(closeButton().onPressed, isNotNull);
+
+    // 未加载任何页面：置灰。
+    await tester.pumpWidget(bar(canClosePage: false));
+    expect(closeButton().onPressed, isNull);
+  });
+}

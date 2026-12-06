@@ -1,0 +1,3153 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LiteDL 设计稿与交互原型</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+      --bg-workbench: #EBEEF2;
+      --bg-canvas: #F6F7F8;
+      --bg-surface: #FFFFFF;
+      --bg-secondary: #ECEFF2;
+      --text-primary: #11161C;
+      --text-muted: #52606D;
+      --border-hairline: #DCE2E8;
+      --accent: #155EEF;
+      --accent-hover: #0F4CD4;
+      --accent-soft: rgba(21, 94, 239, 0.10);
+      --on-accent: #FFFFFF;
+      --status-downloading: #155EEF;
+      --status-completed: #0E8A50;
+      --status-paused: #B4690E;
+      --status-error: #C92A2A;
+      --scrim: rgba(11, 15, 20, 0.48);
+      --phone-bezel: #1B2028;
+      --phone-shadow: 0 24px 60px rgba(17, 22, 28, 0.16);
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+      --fs-title: 18px;
+      --fs-body: 15px;
+      --fs-meta: 13px;
+    }
+
+    html[data-theme="dark"] {
+      --bg-workbench: #070A0E;
+      --bg-canvas: #0B0F14;
+      --bg-surface: #121821;
+      --bg-secondary: #1A222E;
+      --text-primary: #F2F5F8;
+      --text-muted: #93A1B1;
+      --border-hairline: rgba(255, 255, 255, 0.09);
+      --accent: #4C8DFF;
+      --accent-hover: #6BA1FF;
+      --accent-soft: rgba(76, 141, 255, 0.14);
+      --on-accent: #FFFFFF;
+      --status-downloading: #4C8DFF;
+      --status-completed: #34D399;
+      --status-paused: #F59E0B;
+      --status-error: #F87171;
+      --scrim: rgba(0, 0, 0, 0.64);
+      --phone-bezel: #222B36;
+      --phone-shadow: 0 28px 68px rgba(0, 0, 0, 0.55);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-sans);
+      font-size: var(--fs-body);
+      line-height: 1.45;
+      color: var(--text-primary);
+      background-color: var(--bg-workbench);
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 200ms var(--ease-out), color 200ms var(--ease-out);
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      padding: 0;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Workbench Topbar */
+    .workbench-bar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 24px;
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: var(--fs-title);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background-color: var(--accent);
+      color: var(--on-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .workbench-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .seg-control {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background-color: var(--bg-secondary);
+      border: 1px solid var(--border-hairline);
+      gap: 2px;
+    }
+
+    .seg-control.full {
+      display: flex;
+      width: 100%;
+    }
+
+    .seg-btn {
+      min-height: 36px;
+      padding: 6px 14px;
+      border-radius: 7px;
+      font-size: var(--fs-meta);
+      font-weight: 500;
+      color: var(--text-muted);
+      transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
+      white-space: nowrap;
+    }
+
+    .seg-control.full .seg-btn {
+      flex: 1;
+      min-height: 40px;
+      text-align: center;
+    }
+
+    .seg-btn.active {
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    .seg-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* Main Stage */
+    .stage {
+      padding: 28px 20px 48px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .stage.hidden {
+      display: none;
+    }
+
+    /* Mobile Frame (390x844) */
+    .phone-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .artboard-label {
+      font-size: var(--fs-meta);
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .phone-frame {
+      position: relative;
+      width: 390px;
+      height: 844px;
+      border-radius: 38px;
+      background-color: var(--bg-canvas);
+      border: 8px solid var(--phone-bezel);
+      box-shadow: var(--phone-shadow);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    /* Status Bar */
+    .status-bar {
+      height: 38px;
+      padding: 10px 22px 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background-color: var(--bg-surface);
+      font-size: var(--fs-meta);
+      font-weight: 600;
+      color: var(--text-primary);
+      flex-shrink: 0;
+    }
+
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-primary);
+    }
+
+    /* App Screen Container */
+    .app-viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg-canvas);
+      overflow: hidden;
+    }
+
+    .tab-page {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      flex-direction: column;
+    }
+
+    .tab-page.active {
+      display: flex;
+    }
+
+    /* Screen Top Header */
+    .app-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px 12px;
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .app-header h1 {
+      margin: 0;
+      font-size: var(--fs-title);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: 10px;
+      background-color: var(--accent);
+      color: var(--on-accent);
+      font-size: var(--fs-body);
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 180ms var(--ease-out), transform 140ms var(--ease-out);
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary.full {
+      width: 100%;
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 10px;
+      background-color: var(--bg-secondary);
+      color: var(--text-primary);
+      font-size: var(--fs-meta);
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 180ms var(--ease-out);
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--border-hairline);
+    }
+
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-primary);
+      transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+      flex-shrink: 0;
+    }
+
+    .icon-btn:hover {
+      background-color: var(--bg-secondary);
+    }
+
+    .icon-btn.accent {
+      color: var(--accent);
+    }
+
+    /* Scroll Area */
+    .scroll-body {
+      flex: 1;
+      overflow-y: auto;
+      padding-bottom: 24px;
+    }
+
+    .seg-bar-wrap {
+      padding: 12px 16px;
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    /* Task List (No Card-in-Card, Hairline Divided Rows) */
+    .task-list {
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .task-row {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: background-color 160ms var(--ease-out), opacity 160ms var(--ease-out);
+    }
+
+    .task-row.dragging {
+      background-color: var(--bg-secondary);
+      opacity: 0.92;
+    }
+
+    .task-row.drag-over-above {
+      box-shadow: inset 0 2px 0 var(--accent);
+    }
+
+    .task-row.drag-over-below {
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+
+    .drag-handle {
+      width: 28px;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      cursor: grab;
+      touch-action: none;
+      flex-shrink: 0;
+    }
+
+    .drag-handle:active {
+      cursor: grabbing;
+      color: var(--accent);
+    }
+
+    .queue-hint {
+      padding: 12px 16px;
+      font-size: var(--fs-meta);
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    .task-row:last-child {
+      border-bottom: none;
+    }
+
+    .task-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .task-title-wrap {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .task-title {
+      font-size: var(--fs-body);
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .task-meta {
+      margin-top: 2px;
+      font-size: var(--fs-meta);
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .task-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 3px;
+      border-radius: 2px;
+      background-color: var(--bg-secondary);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 2px;
+      background-color: var(--status-downloading);
+      transition: width 220ms var(--ease-out), background-color 180ms var(--ease-out);
+    }
+
+    .progress-fill.paused {
+      background-color: var(--status-paused);
+    }
+
+    .task-telemetry {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--fs-meta);
+      color: var(--text-muted);
+    }
+
+    .telemetry-status.downloading {
+      color: var(--status-downloading);
+      font-weight: 500;
+    }
+
+    .telemetry-status.paused {
+      color: var(--status-paused);
+      font-weight: 500;
+    }
+
+    .telemetry-status.completed {
+      color: var(--status-completed);
+      font-weight: 500;
+    }
+
+    .empty-state {
+      padding: 56px 24px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: var(--fs-body);
+    }
+
+    /* Browser Sniffer Screen */
+    .browser-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 8px 8px;
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .url-input-wrap {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      background-color: var(--bg-secondary);
+      border-radius: 10px;
+      padding: 0 10px;
+      height: 44px;
+    }
+
+    .url-input {
+      width: 100%;
+      border: none;
+      background: transparent;
+      outline: none;
+      font-size: var(--fs-meta);
+      color: var(--text-primary);
+    }
+
+    .browser-subbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 16px;
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .ua-toggle-btn {
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 8px;
+      background-color: var(--bg-secondary);
+      font-size: var(--fs-meta);
+      font-weight: 500;
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .sniff-trigger-btn {
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 8px;
+      background-color: var(--accent);
+      color: var(--on-accent);
+      font-size: var(--fs-meta);
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .webview-mock {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .web-player-placeholder {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 12px;
+      background: linear-gradient(145deg, #131B26, #1F2D40);
+      color: #F2F5F8;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .web-page-info h2 {
+      margin: 0 0 6px;
+      font-size: var(--fs-title);
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .web-page-info p {
+      margin: 0;
+      font-size: var(--fs-meta);
+      color: var(--text-muted);
+    }
+
+    .bookmark-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Settings Page */
+    .settings-group-label {
+      padding: 18px 16px 8px;
+      font-size: var(--fs-meta);
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .settings-group {
+      background-color: var(--bg-surface);
+      border-top: 1px solid var(--border-hairline);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .setting-row {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .setting-row:last-child {
+      border-bottom: none;
+    }
+
+    .setting-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .setting-title {
+      font-size: var(--fs-body);
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .setting-desc {
+      margin-top: 2px;
+      font-size: var(--fs-meta);
+      color: var(--text-muted);
+    }
+
+    .setting-value {
+      font-size: var(--fs-body);
+      font-weight: 600;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    .range-slider {
+      width: 100%;
+      accent-color: var(--accent);
+      height: 28px;
+      cursor: pointer;
+    }
+
+    /* Switch Control */
+    .switch-btn {
+      position: relative;
+      width: 48px;
+      height: 28px;
+      border-radius: 999px;
+      background-color: var(--bg-secondary);
+      border: 1px solid var(--border-hairline);
+      transition: background-color 180ms var(--ease-out), border-color 180ms var(--ease-out);
+      flex-shrink: 0;
+    }
+
+    .switch-btn::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background-color: var(--bg-surface);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+      transition: transform 180ms var(--ease-out);
+    }
+
+    .switch-btn.on {
+      background-color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .switch-btn.on::after {
+      transform: translateX(20px);
+    }
+
+    .switch-hit {
+      min-width: 48px;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    /* Filter Rules inside Settings & Drawer */
+    .rule-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .rule-item:last-child {
+      border-bottom: none;
+    }
+
+    .rule-add-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .field-input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background-color: var(--bg-secondary);
+      border: 1px solid var(--border-hairline);
+      font-size: var(--fs-body);
+      color: var(--text-primary);
+      outline: none;
+      transition: border-color 160ms var(--ease-out);
+    }
+
+    .rule-add-row .field-input,
+    .input-row .field-input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .field-input:focus {
+      border-color: var(--accent);
+    }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      height: 64px;
+      padding: 4px 12px 8px;
+      background-color: var(--bg-surface);
+      border-top: 1px solid var(--border-hairline);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      flex-shrink: 0;
+    }
+
+    .nav-tab {
+      min-height: 44px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      color: var(--text-muted);
+      font-size: var(--fs-meta);
+      font-weight: 500;
+      transition: color 160ms var(--ease-out);
+    }
+
+    .nav-tab.active {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Overlays (BottomSheet / Drawer / Modals / Player) */
+    .overlay-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: none;
+      flex-direction: column;
+      justify-content: flex-end;
+      background-color: var(--scrim);
+    }
+
+    .overlay-layer.open {
+      display: flex;
+    }
+
+    .overlay-layer.center {
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .sheet {
+      background-color: var(--bg-surface);
+      border-top-left-radius: 18px;
+      border-top-right-radius: 18px;
+      max-height: 86%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-top: 1px solid var(--border-hairline);
+    }
+
+    .modal-box {
+      background-color: var(--bg-surface);
+      border-radius: 16px;
+      border: 1px solid var(--border-hairline);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      max-height: 88%;
+    }
+
+    .sheet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .sheet-header h2 {
+      margin: 0;
+      font-size: var(--fs-title);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .sheet-body {
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .sheet-footer {
+      padding: 12px 16px 16px;
+      border-top: 1px solid var(--border-hairline);
+      background-color: var(--bg-surface);
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .field-label {
+      font-size: var(--fs-meta);
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* Variant Radio Rows */
+    .variant-list {
+      border-top: 1px solid var(--border-hairline);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .variant-row {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 4px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      text-align: left;
+    }
+
+    .variant-row:last-child {
+      border-bottom: none;
+    }
+
+    .variant-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .radio-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .variant-row.selected .radio-dot {
+      border-color: var(--accent);
+    }
+
+    .variant-row.selected .radio-dot::after {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--accent);
+    }
+
+    .variant-main {
+      font-size: var(--fs-body);
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .variant-sub {
+      font-size: var(--fs-meta);
+      color: var(--text-muted);
+    }
+
+    /* Sniff Result Row */
+    .sniff-item {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sniff-item:last-child {
+      border-bottom: none;
+    }
+
+    .sniff-title {
+      font-size: var(--fs-body);
+      font-weight: 500;
+      color: var(--text-primary);
+      word-break: break-all;
+    }
+
+    .sniff-meta {
+      font-size: var(--fs-meta);
+      color: var(--text-muted);
+    }
+
+    .sniff-meta .rec {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .sniff-meta .warn {
+      color: var(--status-error);
+      font-weight: 600;
+    }
+
+    .sniff-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    /* Fullscreen Minimalist Player Overlay */
+    .player-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      background-color: #000000;
+      color: #F2F5F8;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .player-overlay.open {
+      display: flex;
+    }
+
+    .player-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 10px;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent);
+    }
+
+    .player-topbar .icon-btn {
+      color: #F2F5F8;
+    }
+
+    .player-title {
+      flex: 1;
+      min-width: 0;
+      font-size: var(--fs-body);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .player-stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 14px;
+    }
+
+    .player-frame-box {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: radial-gradient(circle at 35% 35%, #1D2A3A 0%, #090C10 100%);
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .player-bottombar {
+      padding: 12px 16px 24px;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .player-controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .speed-group {
+      display: inline-flex;
+      background-color: rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .speed-btn {
+      min-height: 36px;
+      padding: 0 8px;
+      border-radius: 6px;
+      font-size: var(--fs-meta);
+      font-weight: 500;
+      color: rgba(242, 245, 248, 0.78);
+    }
+
+    .speed-btn.active {
+      background-color: var(--accent);
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+
+    /* Toast */
+    .app-toast {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 78px;
+      z-index: 35;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background-color: var(--text-primary);
+      color: var(--bg-surface);
+      font-size: var(--fs-meta);
+      font-weight: 500;
+      text-align: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+    }
+
+    .app-toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Multi-Screen Gallery Grid */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(390px, 406px));
+      gap: 28px;
+      width: 100%;
+      max-width: 1720px;
+      justify-content: center;
+    }
+
+    .action-item {
+      width: 100%;
+      min-height: 48px;
+      padding: 12px 4px;
+      text-align: left;
+      font-size: var(--fs-body);
+      font-weight: 500;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .action-item:last-child {
+      border-bottom: none;
+    }
+
+    .action-item.danger {
+      color: var(--status-error);
+    }
+
+    .collapse-btn {
+      width: 100%;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--fs-meta);
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      font-size: var(--fs-body);
+    }
+
+    @media (max-width: 640px) {
+      .workbench-bar {
+        padding: 10px 14px;
+      }
+      .stage {
+        padding: 12px 0 24px;
+      }
+      .phone-frame {
+        border-radius: 28px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="workbench-bar">
+    <div class="brand-mark">
+      <span class="brand-icon" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v12" />
+          <path d="m7 11 5 5 5-5" />
+          <path d="M5 20h14" />
+        </svg>
+      </span>
+      <span>LiteDL 设计稿</span>
+    </div>
+    <div class="workbench-controls">
+      <div class="seg-control" role="tablist" aria-label="视图模式">
+        <button class="seg-btn active" id="modeInteractiveBtn" type="button">交互原型</button>
+        <button class="seg-btn" id="modeGalleryBtn" type="button">多屏总览</button>
+      </div>
+      <div class="seg-control" role="group" aria-label="主题切换">
+        <button class="seg-btn active" id="themeLightBtn" type="button">浅色</button>
+        <button class="seg-btn" id="themeDarkBtn" type="button">深色</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Interactive Mode -->
+  <main class="stage" id="interactiveStage">
+    <div class="phone-wrap">
+      <div class="phone-frame" id="mainPhone">
+        <div class="status-bar tabular">
+          <span>11:20</span>
+          <div class="status-icons" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+              <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+              <circle cx="12" cy="19.5" r="0.8" fill="currentColor" />
+            </svg>
+            <svg width="20" height="14" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="1.75">
+              <rect x="1.5" y="2.5" width="18" height="11" rx="2.5" />
+              <rect x="4" y="5" width="12" height="6" rx="1" fill="currentColor" stroke="none" />
+              <path d="M22 6.5v3" stroke-linecap="round" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="app-viewport">
+          <!-- TAB 1: Downloads -->
+          <section class="tab-page active" id="pageDownloads" aria-label="下载页面">
+            <div class="app-header">
+              <h1>下载</h1>
+              <button class="btn-primary" id="openNewTaskBtn" type="button">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                <span>新建</span>
+              </button>
+            </div>
+            <div class="seg-bar-wrap">
+              <div class="seg-control full" role="tablist" aria-label="任务状态">
+                <button class="seg-btn active" id="tabActiveTasks" type="button">下载中 (<span class="tabular" id="activeCountLabel">4</span>)</button>
+                <button class="seg-btn" id="tabDoneTasks" type="button">已完成 (<span class="tabular" id="doneCountLabel">2</span>)</button>
+              </div>
+            </div>
+            <div class="scroll-body">
+              <div class="task-list" id="taskListContainer"></div>
+            </div>
+          </section>
+
+          <!-- TAB 2: Browser Sniffer -->
+          <section class="tab-page" id="pageBrowser" aria-label="嗅探浏览器页面">
+            <div class="browser-bar">
+              <button class="icon-btn" id="browserBackBtn" type="button" aria-label="后退">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
+              <div class="url-input-wrap">
+                <input class="url-input" id="browserUrlInput" type="text" value="https://media.example.org/watch/ep01" aria-label="网页地址" />
+              </div>
+              <button class="icon-btn" id="browserRefreshBtn" type="button" aria-label="刷新页面">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                  <path d="M21 3v6h-6" />
+                </svg>
+              </button>
+            </div>
+            <div class="browser-subbar">
+              <button class="ua-toggle-btn" id="uaToggleBtn" type="button">UA: 手机版</button>
+              <button class="sniff-trigger-btn" id="openSniffDrawerBtn" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+                <span>嗅探结果 (<span class="tabular" id="sniffCountBadge">4</span>)</span>
+              </button>
+            </div>
+            <div class="webview-mock" id="webviewMockBody">
+              <div class="web-player-placeholder">
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="6 4 20 12 6 20 6 4" />
+                </svg>
+                <div style="font-size: 15px; font-weight: 600;" id="mockPageVideoTitle">深海微光 第01集 (HLS 流媒体播放中)</div>
+                <div style="font-size: 13px; opacity: 0.78;" id="mockPageVideoMeta">已自动拦截到 M3U8、MP4 与 MKV 媒体请求并采集 Referer</div>
+              </div>
+              <div class="web-page-info">
+                <h2 id="mockArticleHeading">当前网页已就绪</h2>
+                <p>系统原生 WebView 正在运行旁路拦截与响应头检查。点击上方「嗅探结果」可过滤关键字、查看时长与体积，并直接在线预览确认。</p>
+              </div>
+              <div class="bookmark-row">
+                <button class="btn-secondary" id="loadSamplePage1Btn" type="button">切换正片示例页</button>
+                <button class="btn-secondary" id="loadSamplePage2Btn" type="button">切换直播示例页</button>
+              </div>
+              <button class="btn-primary full" id="openSniffDrawerCta" type="button">查看已嗅探的媒体资源</button>
+            </div>
+          </section>
+
+          <!-- TAB 3: Settings -->
+          <section class="tab-page" id="pageSettings" aria-label="设置页面">
+            <div class="app-header">
+              <h1>设置</h1>
+            </div>
+            <div class="scroll-body">
+              <div class="settings-group-label">下载性能与网络</div>
+              <div class="settings-group">
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">单任务最大线程数</div>
+                      <div class="setting-desc">支持 1 至 32 并发连接，建议保持 8</div>
+                    </div>
+                    <div class="setting-value tabular" id="threadsValLabel">8 线程</div>
+                  </div>
+                  <input class="range-slider" id="threadsSlider" type="range" min="1" max="32" value="8" aria-label="单任务最大线程数" />
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">最大同时下载任务数</div>
+                      <div class="setting-desc">并发任务队列上限</div>
+                    </div>
+                  </div>
+                  <div class="seg-control full" id="concurrentSegGroup">
+                    <button class="seg-btn" data-val="1" type="button">1</button>
+                    <button class="seg-btn active" data-val="2" type="button">2</button>
+                    <button class="seg-btn" data-val="3" type="button">3</button>
+                    <button class="seg-btn" data-val="4" type="button">4</button>
+                    <button class="seg-btn" data-val="5" type="button">5</button>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">全局最大下载速率</div>
+                      <div class="setting-desc">所有线程共享带宽上限，修改后实时生效</div>
+                    </div>
+                    <div class="setting-value tabular" id="speedLimitLabel">不限速</div>
+                  </div>
+                  <div class="seg-control full" id="speedPresetGroup">
+                    <button class="seg-btn active" data-kbps="0" type="button">不限速</button>
+                    <button class="seg-btn" data-kbps="500" type="button">500 KB/s</button>
+                    <button class="seg-btn" data-kbps="2048" type="button">2 MB/s</button>
+                    <button class="seg-btn" data-kbps="5120" type="button">5 MB/s</button>
+                  </div>
+                  <div class="input-row">
+                    <input class="field-input tabular" id="customSpeedInput" type="number" min="0" placeholder="输入自定义限速 KB/s，0 为不限速" aria-label="自定义最大下载速率 KB/s" />
+                    <button class="btn-secondary" id="applyCustomSpeedBtn" type="button">应用</button>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">仅在 Wi-Fi 下下载</div>
+                      <div class="setting-desc">移动网络时自动暂停排队</div>
+                    </div>
+                    <div class="switch-hit">
+                      <button class="switch-btn on" id="wifiOnlySwitch" type="button" role="switch" aria-checked="true" aria-label="仅在 Wi-Fi 下下载"></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-group-label">编码与输出格式</div>
+              <div class="settings-group">
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">优先选择 H.265 编码流</div>
+                      <div class="setting-desc">仅选流不转码，同分辨率默认优先 H.265</div>
+                    </div>
+                    <div class="switch-hit">
+                      <button class="switch-btn on" id="preferH265Switch" type="button" role="switch" aria-checked="true" aria-label="优先选择 H.265 编码流"></button>
+                    </div>
+                  </div>
+                </div>
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">默认输出格式（单选）</div>
+                      <div class="setting-desc">每个任务只输出 1 份所选格式文件</div>
+                    </div>
+                  </div>
+                  <div class="seg-control full" id="defaultFormatGroup">
+                    <button class="seg-btn active" data-fmt="MP4" type="button">MP4（推荐）</button>
+                    <button class="seg-btn" data-fmt="MKV" type="button">MKV</button>
+                    <button class="seg-btn" data-fmt="TS" type="button">TS</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-group-label">嗅探关键字过滤规则</div>
+              <div class="settings-group">
+                <div class="setting-row">
+                  <div class="setting-title">排除关键字（黑名单）</div>
+                  <div id="settingsBlacklistContainer"></div>
+                  <div class="rule-add-row">
+                    <input class="field-input" id="addBlacklistInput" type="text" placeholder="添加排除词，例如 ad 或 preview" aria-label="添加排除关键字" />
+                    <button class="btn-secondary" id="addBlacklistBtn" type="button">添加</button>
+                  </div>
+                </div>
+                <div class="setting-row">
+                  <div class="setting-title">包含关键字（白名单）</div>
+                  <div id="settingsWhitelistContainer"></div>
+                  <div class="rule-add-row">
+                    <input class="field-input" id="addWhitelistInput" type="text" placeholder="添加包含词，例如 1080 或 master" aria-label="添加包含关键字" />
+                    <button class="btn-secondary" id="addWhitelistBtn" type="button">添加</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-group-label">存储与后台保活</div>
+              <div class="settings-group">
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">保存目录</div>
+                      <div class="setting-desc">Download/LiteDL/</div>
+                    </div>
+                    <button class="btn-secondary" id="pickDirBtn" type="button">更改</button>
+                  </div>
+                </div>
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">常驻进度通知权限</div>
+                      <div class="setting-desc">Android 后台服务进度与暂停控制</div>
+                    </div>
+                    <span class="tabular" style="font-size: 13px; font-weight: 600; color: var(--status-completed);">已开启</span>
+                  </div>
+                </div>
+                <div class="setting-row">
+                  <div class="setting-line">
+                    <div>
+                      <div class="setting-title">忽略系统电池优化</div>
+                      <div class="setting-desc">防止息屏锁屏后下载进程被休眠</div>
+                    </div>
+                    <button class="btn-secondary" id="batteryStatusBtn" type="button" style="color: var(--status-paused);">去设置</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Bottom Navigation -->
+          <nav class="bottom-nav" aria-label="主导航">
+            <button class="nav-tab active" id="navDownloads" type="button">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3v12" />
+                <path d="m7 11 5 5 5-5" />
+                <path d="M5 20h14" />
+              </svg>
+              <span>下载</span>
+            </button>
+            <button class="nav-tab" id="navBrowser" type="button">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M3.6 9h16.8M3.6 15h16.8" />
+                <path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+              </svg>
+              <span>嗅探</span>
+            </button>
+            <button class="nav-tab" id="navSettings" type="button">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.41 1H21a2 2 0 1 1 0 4h-.09c-.62 0-1.15.4-1.41 1Z" />
+              </svg>
+              <span>设置</span>
+            </button>
+          </nav>
+
+          <!-- Overlay: New Task / Switch Quality BottomSheet -->
+          <div class="overlay-layer" id="taskSheetOverlay" role="dialog" aria-modal="true" aria-labelledby="taskSheetTitle">
+            <div class="sheet">
+              <div class="sheet-header">
+                <h2 id="taskSheetTitle">新建下载任务</h2>
+                <button class="icon-btn" id="closeTaskSheetBtn" type="button" aria-label="关闭弹窗">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-body">
+                <div class="field-group" id="urlInputGroup">
+                  <div class="field-label">视频链接 (支持 M3U8 / MP4 / MKV)</div>
+                  <div class="input-row">
+                    <input class="field-input" id="taskUrlInput" type="text" placeholder="粘贴 .m3u8 / .mp4 / .mkv 链接" />
+                    <button class="btn-secondary" id="probeUrlBtn" type="button">解析</button>
+                  </div>
+                  <div class="bookmark-row">
+                    <button class="btn-secondary" id="fillSampleM3u8" type="button">示例 M3U8</button>
+                    <button class="btn-secondary" id="fillSampleMp4" type="button">示例 MP4</button>
+                    <button class="btn-secondary" id="fillSampleMkv" type="button">示例 MKV</button>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <div class="field-label" id="variantSectionLabel">可选画质与编码 (默认优先 H.265)</div>
+                  <div class="variant-list" id="variantListContainer"></div>
+                </div>
+
+                <div class="field-group" id="taskNameGroup">
+                  <div class="field-label">自定义文件名称</div>
+                  <input class="field-input" id="taskNameInput" type="text" value="深海微光_第01集" />
+                </div>
+
+                <div class="field-group" id="outputFormatGroup">
+                  <div class="field-label">输出格式 (单选输出 1 份文件，无损封装)</div>
+                  <div class="seg-control full" id="sheetFormatSeg">
+                    <button class="seg-btn active" data-fmt="MP4" type="button">MP4（推荐）</button>
+                    <button class="seg-btn" data-fmt="MKV" type="button">MKV</button>
+                    <button class="seg-btn" data-fmt="TS" type="button">TS</button>
+                  </div>
+                </div>
+
+                <div class="field-group" id="headersCollapseGroup">
+                  <button class="collapse-btn" id="toggleHeadersBtn" type="button">
+                    <span id="headersToggleLabel">高级选项：自定义请求头 (已折叠)</span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                  <div id="headersFieldsBox" style="display: none; flex-direction: column; gap: 8px;">
+                    <input class="field-input" id="headerRefererInput" type="text" placeholder="Referer，例如 https://media.example.org/" />
+                    <input class="field-input" id="headerUaInput" type="text" placeholder="User-Agent (默认跟随系统)" />
+                    <input class="field-input" id="headerCookieInput" type="text" placeholder="Cookie (可选)" />
+                  </div>
+                </div>
+              </div>
+              <div class="sheet-footer">
+                <button class="btn-primary full" id="confirmTaskSheetBtn" type="button">开始下载</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Overlay: Sniff Drawer -->
+          <div class="overlay-layer" id="sniffDrawerOverlay" role="dialog" aria-modal="true" aria-labelledby="sniffDrawerTitle">
+            <div class="sheet">
+              <div class="sheet-header">
+                <h2 id="sniffDrawerTitle">已嗅探资源</h2>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <button class="btn-secondary" id="clearSniffListBtn" type="button">清空</button>
+                  <button class="icon-btn" id="closeSniffDrawerBtn" type="button" aria-label="关闭嗅探抽屉">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                      <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div class="sheet-body">
+                <input class="field-input" id="sniffSearchInput" type="text" placeholder="实时关键字过滤 URL 或文件名" aria-label="实时关键字过滤" />
+                <div class="setting-line">
+                  <div class="check-row">
+                    <button class="switch-btn on" id="drawerBlacklistSwitch" type="button" role="switch" aria-checked="true" aria-label="启用排除黑名单"></button>
+                    <span style="font-size: 13px;">排除黑名单</span>
+                  </div>
+                  <div class="check-row">
+                    <button class="switch-btn" id="drawerWhitelistSwitch" type="button" role="switch" aria-checked="false" aria-label="启用包含白名单"></button>
+                    <span style="font-size: 13px;">仅看白名单</span>
+                  </div>
+                </div>
+                <div class="tabular" id="sniffFilterSummary" style="font-size: 13px; color: var(--text-muted);"></div>
+                <div id="sniffListContainer"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Overlay: Layer-2 Online Preview Modal -->
+          <div class="overlay-layer center" id="previewModalOverlay" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
+            <div class="modal-box">
+              <div class="sheet-header">
+                <h2 id="previewModalTitle">在线预览确认</h2>
+                <button class="icon-btn" id="closePreviewModalBtn" type="button" aria-label="关闭预览">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-body">
+                <div style="font-size: 13px; color: var(--status-completed); font-weight: 500;" id="previewHeaderNotice">已自动透传网页 Referer 与 Cookie</div>
+                <div class="player-frame-box" style="color: #F2F5F8;">
+                  <div style="font-size: 15px; font-weight: 600;" id="previewVideoName">ep01_master.m3u8</div>
+                  <div class="tabular" style="font-size: 13px; opacity: 0.85;" id="previewVideoTime">00:14 / 42:18 · 在线试播</div>
+                  <button class="btn-secondary" id="previewPlayToggleBtn" type="button" style="background-color: rgba(255,255,255,0.16); color: #FFFFFF;">暂停试播</button>
+                </div>
+                <input class="range-slider" id="previewSeekSlider" type="range" min="0" max="100" value="12" aria-label="预览进度" />
+                <div class="tabular" style="font-size: 13px; color: var(--text-muted);" id="previewStreamMeta"></div>
+              </div>
+              <div class="sheet-footer">
+                <button class="btn-secondary" id="cancelPreviewBtn" type="button">关闭</button>
+                <button class="btn-primary" id="confirmPreviewDownloadBtn" type="button" style="flex: 1;">确认并下载</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Overlay: Task Action Sheet -->
+          <div class="overlay-layer" id="actionSheetOverlay" role="dialog" aria-modal="true" aria-labelledby="actionSheetTitle">
+            <div class="sheet">
+              <div class="sheet-header">
+                <h2 id="actionSheetTitle">任务操作</h2>
+                <button class="icon-btn" id="closeActionSheetBtn" type="button" aria-label="关闭操作菜单">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-body" id="actionSheetBody"></div>
+            </div>
+          </div>
+
+          <!-- Overlay: Fullscreen Minimalist Video Player -->
+          <div class="player-overlay" id="videoPlayerOverlay" role="dialog" aria-modal="true" aria-label="视频播放器">
+            <div class="player-topbar">
+              <button class="icon-btn" id="closePlayerBtn" type="button" aria-label="返回">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
+              <div class="player-title" id="playerTitleText">城市航拍延时_4K片段</div>
+              <button class="icon-btn" id="externalPlayerBtn" type="button" aria-label="外部播放器打开">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M15 3h6v6" />
+                  <path d="M10 14 21 3" />
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                </svg>
+              </button>
+            </div>
+            <div class="player-stage">
+              <div class="player-frame-box">
+                <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="4" width="20" height="16" rx="2" />
+                  <polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none" />
+                </svg>
+                <div class="tabular" style="font-size: 13px; opacity: 0.85;" id="playerCodecInfo">系统硬解播放中 · H.265 · MP4</div>
+              </div>
+            </div>
+            <div class="player-bottombar">
+              <input class="range-slider" id="playerSeekSlider" type="range" min="0" max="100" value="32" aria-label="播放进度" />
+              <div class="player-controls-row">
+                <div class="tabular" style="font-size: 13px;" id="playerTimeLabel">04:12 / 13:08</div>
+                <button class="icon-btn" id="playerPlayPauseBtn" type="button" style="color: #FFFFFF;" aria-label="播放或暂停">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" id="playerPlayIcon">
+                    <rect x="6" y="4" width="4" height="16" rx="1" />
+                    <rect x="14" y="4" width="4" height="16" rx="1" />
+                  </svg>
+                </button>
+                <div class="speed-group" id="playerSpeedGroup" role="group" aria-label="倍速选择">
+                  <button class="speed-btn" data-rate="0.5x" type="button">0.5x</button>
+                  <button class="speed-btn active" data-rate="1.0x" type="button">1.0x</button>
+                  <button class="speed-btn" data-rate="1.5x" type="button">1.5x</button>
+                  <button class="speed-btn" data-rate="2.0x" type="button">2.0x</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="app-toast" id="appToast" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Gallery Mode (4 Static Screens Side-by-Side) -->
+  <section class="stage hidden" id="galleryStage" aria-label="多屏设计总览">
+    <div class="gallery-grid" id="galleryGrid"></div>
+  </section>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var state = {
+        theme: 'light',
+        mode: 'interactive',
+        activeTab: 'downloads',
+        downloadFilter: 'active',
+        draggingTaskId: null,
+        uaDesktop: false,
+        samplePage: 1,
+        settings: {
+          maxThreads: 8,
+          maxConcurrent: 2,
+          speedLimitKbps: 0,
+          wifiOnly: true,
+          preferH265: true,
+          defaultFormat: 'MP4',
+          batteryIgnored: false
+        },
+        blacklist: [
+          { id: 'b1', keyword: 'ad', enabled: true },
+          { id: 'b2', keyword: 'preview', enabled: true },
+          { id: 'b3', keyword: 'doubleclick', enabled: true }
+        ],
+        whitelist: [
+          { id: 'w1', keyword: '1080', enabled: false },
+          { id: 'w2', keyword: 'master', enabled: false }
+        ],
+        drawerUseBlacklist: true,
+        drawerUseWhitelist: false,
+        sniffQuery: '',
+        tasks: [
+          {
+            id: 't1',
+            name: '纪录片_深海微光_第01集',
+            sourceType: 'M3U8',
+            quality: '1080p',
+            codec: 'H.265',
+            format: 'MP4',
+            status: 'downloading',
+            progress: 64,
+            downloadedMb: 812,
+            totalMb: 1268,
+            speedKbps: 4300,
+            multiVariant: true,
+            variants: [
+              { id: 'v1', label: '1080p · H.265', detail: '3.8 Mbps · 约 1.24 GB', quality: '1080p', codec: 'H.265' },
+              { id: 'v2', label: '1080p · H.264', detail: '5.4 Mbps · 约 1.76 GB', quality: '1080p', codec: 'H.264' },
+              { id: 'v3', label: '720p · H.264', detail: '2.1 Mbps · 约 690 MB', quality: '720p', codec: 'H.264' }
+            ],
+            selectedVariantId: 'v1'
+          },
+          {
+            id: 't5',
+            name: '科技纪录片_量子边界_第02集',
+            sourceType: 'M3U8',
+            quality: '1080p',
+            codec: 'H.265',
+            format: 'MP4',
+            status: 'downloading',
+            progress: 18,
+            downloadedMb: 169,
+            totalMb: 940,
+            speedKbps: 2900,
+            multiVariant: true,
+            variants: [
+              { id: 'v5_1', label: '1080p · H.265', detail: '3.4 Mbps · 约 940 MB', quality: '1080p', codec: 'H.265' },
+              { id: 'v5_2', label: '720p · H.264', detail: '1.9 Mbps · 约 520 MB', quality: '720p', codec: 'H.264' }
+            ],
+            selectedVariantId: 'v5_1'
+          },
+          {
+            id: 't6',
+            name: '开源大会主题演讲_完整版',
+            sourceType: 'MP4 直链',
+            quality: '1080p',
+            codec: 'H.264',
+            format: 'MP4',
+            status: 'queued',
+            progress: 0,
+            downloadedMb: 0,
+            totalMb: 980,
+            speedKbps: 0,
+            multiVariant: false,
+            variants: [],
+            selectedVariantId: ''
+          },
+          {
+            id: 't2',
+            name: '产品发布会完整回放_2026',
+            sourceType: 'MKV 直链',
+            quality: '1080p',
+            codec: 'H.265',
+            format: 'MKV',
+            status: 'paused',
+            progress: 32,
+            downloadedMb: 448,
+            totalMb: 1410,
+            speedKbps: 0,
+            multiVariant: false,
+            variants: [],
+            selectedVariantId: ''
+          },
+          {
+            id: 't3',
+            name: '城市航拍延时_4K片段',
+            sourceType: 'M3U8',
+            quality: '2160p',
+            codec: 'H.265',
+            format: 'MP4',
+            status: 'completed',
+            progress: 100,
+            downloadedMb: 642,
+            totalMb: 642,
+            speedKbps: 0,
+            duration: '13:08',
+            multiVariant: true,
+            variants: [],
+            selectedVariantId: ''
+          },
+          {
+            id: 't4',
+            name: '开源架构分享实录',
+            sourceType: 'MP4 直链',
+            quality: '1080p',
+            codec: 'H.264',
+            format: 'MP4',
+            status: 'completed',
+            progress: 100,
+            downloadedMb: 385,
+            totalMb: 385,
+            speedKbps: 0,
+            duration: '28:40',
+            multiVariant: false,
+            variants: [],
+            selectedVariantId: ''
+          }
+        ],
+        sniffPoolPage1: [
+          {
+            id: 's1',
+            title: 'ep01_master.m3u8',
+            url: 'https://cdn.example.org/hls/ep01_master.m3u8?token=9f21a',
+            sourceType: 'M3U8',
+            duration: '42:18',
+            quality: '1080p',
+            codec: 'H.265',
+            sizeText: '约 1.24 GB',
+            isLive: false,
+            recommended: true,
+            headers: { referer: 'https://media.example.org/watch/ep01', ua: 'Mobile Safari', cookie: 'sid=8a7c' },
+            variants: [
+              { id: 'sv1', label: '1080p · H.265', detail: '3.8 Mbps · 约 1.24 GB', quality: '1080p', codec: 'H.265' },
+              { id: 'sv2', label: '1080p · H.264', detail: '5.4 Mbps · 约 1.76 GB', quality: '1080p', codec: 'H.264' },
+              { id: 'sv3', label: '720p · H.264', detail: '2.1 Mbps · 约 690 MB', quality: '720p', codec: 'H.264' }
+            ]
+          },
+          {
+            id: 's2',
+            title: 'ep01_backup.mp4',
+            url: 'https://dl.example.org/files/ep01_backup.mp4',
+            sourceType: 'MP4 直链',
+            duration: '42:18',
+            quality: '1080p',
+            codec: 'H.264',
+            sizeText: '820 MB · 支持续传',
+            isLive: false,
+            recommended: false,
+            headers: { referer: 'https://media.example.org/watch/ep01', ua: 'Mobile Safari', cookie: 'sid=8a7c' },
+            variants: [
+              { id: 'sv4', label: '1080p · H.264 (直链原画)', detail: '820 MB · 支持 Range 续传', quality: '1080p', codec: 'H.264' }
+            ]
+          },
+          {
+            id: 's3',
+            title: 'director_cut.mkv',
+            url: 'https://dl.example.org/files/director_cut.mkv',
+            sourceType: 'MKV 直链',
+            duration: '46:05',
+            quality: '1080p',
+            codec: 'H.265',
+            sizeText: '1.38 GB · 支持续传',
+            isLive: false,
+            recommended: false,
+            headers: { referer: 'https://media.example.org/watch/ep01', ua: 'Mobile Safari', cookie: 'sid=8a7c' },
+            variants: [
+              { id: 'sv5', label: '1080p · H.265 (MKV 原画)', detail: '1.38 GB · 支持 Range 续传', quality: '1080p', codec: 'H.265' }
+            ]
+          },
+          {
+            id: 's4',
+            title: 'promo_ad_15s.m3u8',
+            url: 'https://ads.doubleclick.net/promo_ad_15s.m3u8',
+            sourceType: 'M3U8',
+            duration: '00:15',
+            quality: '720p',
+            codec: 'H.264',
+            sizeText: '约 2.4 MB',
+            isLive: false,
+            recommended: false,
+            headers: { referer: 'https://media.example.org/', ua: 'Mobile Safari', cookie: '' },
+            variants: [
+              { id: 'sv6', label: '720p · H.264', detail: '约 2.4 MB', quality: '720p', codec: 'H.264' }
+            ]
+          }
+        ],
+        sniffPoolPage2: [
+          {
+            id: 's5',
+            title: 'channel_live.m3u8',
+            url: 'https://live.example.org/stream/channel_live.m3u8',
+            sourceType: 'M3U8',
+            duration: '直播流',
+            quality: '1080p',
+            codec: 'H.264',
+            sizeText: '实时分片流',
+            isLive: true,
+            recommended: false,
+            headers: { referer: 'https://live.example.org/', ua: 'Mobile Safari', cookie: '' },
+            variants: [
+              { id: 'sv7', label: '1080p · H.264 (直播)', detail: '无固定总时长', quality: '1080p', codec: 'H.264' }
+            ]
+          }
+        ],
+        sheetContext: {
+          mode: 'create',
+          taskId: null,
+          sourceType: 'M3U8',
+          variants: [],
+          selectedVariantId: '',
+          format: 'MP4',
+          headersOpen: false
+        },
+        previewItem: null,
+        previewPlaying: true,
+        playerState: {
+          playing: true,
+          speed: '1.0x',
+          progress: 32,
+          totalSeconds: 788
+        }
+      };
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      function formatSize(mb) {
+        if (mb >= 1024) {
+          return (mb / 1024).toFixed(2) + ' GB';
+        }
+        return Math.round(mb) + ' MB';
+      }
+
+      function formatSpeed(kbps) {
+        if (kbps <= 0) return '0 KB/s';
+        if (kbps >= 1024) return (kbps / 1024).toFixed(1) + ' MB/s';
+        return Math.round(kbps) + ' KB/s';
+      }
+
+      function formatSeconds(sec) {
+        var m = Math.floor(sec / 60);
+        var s = Math.floor(sec % 60);
+        return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+      }
+
+      var toastTimer = null;
+      function showToast(msg) {
+        var el = $('appToast');
+        el.textContent = msg;
+        el.classList.add('show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          el.classList.remove('show');
+        }, 2200);
+      }
+
+      /* Theme & Workbench Mode */
+      function setTheme(theme) {
+        state.theme = theme;
+        document.documentElement.setAttribute('data-theme', theme);
+        $('themeLightBtn').classList.toggle('active', theme === 'light');
+        $('themeDarkBtn').classList.toggle('active', theme === 'dark');
+      }
+
+      function setMode(mode) {
+        state.mode = mode;
+        $('modeInteractiveBtn').classList.toggle('active', mode === 'interactive');
+        $('modeGalleryBtn').classList.toggle('active', mode === 'gallery');
+        $('interactiveStage').classList.toggle('hidden', mode !== 'interactive');
+        $('galleryStage').classList.toggle('hidden', mode !== 'gallery');
+        if (mode === 'gallery') {
+          renderGallery();
+        }
+      }
+
+      $('themeLightBtn').addEventListener('click', function () { setTheme('light'); });
+      $('themeDarkBtn').addEventListener('click', function () { setTheme('dark'); });
+      $('modeInteractiveBtn').addEventListener('click', function () { setMode('interactive'); });
+      $('modeGalleryBtn').addEventListener('click', function () { setMode('gallery'); });
+
+      /* Bottom Tab Navigation */
+      function switchTab(tab) {
+        state.activeTab = tab;
+        $('pageDownloads').classList.toggle('active', tab === 'downloads');
+        $('pageBrowser').classList.toggle('active', tab === 'browser');
+        $('pageSettings').classList.toggle('active', tab === 'settings');
+        $('navDownloads').classList.toggle('active', tab === 'downloads');
+        $('navBrowser').classList.toggle('active', tab === 'browser');
+        $('navSettings').classList.toggle('active', tab === 'settings');
+      }
+
+      $('navDownloads').addEventListener('click', function () { switchTab('downloads'); });
+      $('navBrowser').addEventListener('click', function () { switchTab('browser'); });
+      $('navSettings').addEventListener('click', function () { switchTab('settings'); });
+
+      /* Queue Priority & Scheduler */
+      function rebalanceActiveQueue() {
+        var running = 0;
+        state.tasks.forEach(function (t) {
+          if (t.status === 'completed' || t.status === 'paused') {
+            if (t.status === 'paused') t.speedKbps = 0;
+            return;
+          }
+          if (running < state.settings.maxConcurrent) {
+            t.status = 'downloading';
+            running += 1;
+          } else {
+            t.status = 'queued';
+            t.speedKbps = 0;
+          }
+        });
+      }
+
+      function moveActiveTaskToTop(taskId) {
+        var idx = -1;
+        for (var i = 0; i < state.tasks.length; i++) {
+          if (state.tasks[i].id === taskId) {
+            idx = i;
+            break;
+          }
+        }
+        if (idx === -1) return;
+        var moved = state.tasks.splice(idx, 1)[0];
+        if (moved.status === 'paused') {
+          moved.status = 'queued';
+        }
+        state.tasks.unshift(moved);
+        rebalanceActiveQueue();
+        renderTasks();
+      }
+
+      function reorderActiveTaskTo(taskId, targetActiveIndex) {
+        var activeIndices = [];
+        state.tasks.forEach(function (t, i) {
+          if (t.status !== 'completed') activeIndices.push(i);
+        });
+        var fromPos = -1;
+        for (var k = 0; k < activeIndices.length; k++) {
+          if (state.tasks[activeIndices[k]].id === taskId) {
+            fromPos = k;
+            break;
+          }
+        }
+        if (fromPos === -1 || targetActiveIndex === fromPos) return;
+
+        var activeList = activeIndices.map(function (i) { return state.tasks[i]; });
+        var moved = activeList.splice(fromPos, 1)[0];
+        var clampedTarget = Math.max(0, Math.min(activeList.length, targetActiveIndex));
+        activeList.splice(clampedTarget, 0, moved);
+
+        var doneList = state.tasks.filter(function (t) { return t.status === 'completed'; });
+        state.tasks = activeList.concat(doneList);
+        rebalanceActiveQueue();
+        renderTasks();
+      }
+
+      function attachDragHandle(handle, row, taskId, activeIdx) {
+        handle.addEventListener('pointerdown', function (e) {
+          e.preventDefault();
+          state.draggingTaskId = taskId;
+          row.classList.add('dragging');
+          if (handle.setPointerCapture) {
+            try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+          }
+
+          var targetPos = activeIdx;
+
+          function clearIndicators() {
+            var rows = $('taskListContainer').querySelectorAll('.task-row');
+            rows.forEach(function (r) {
+              r.classList.remove('drag-over-above');
+              r.classList.remove('drag-over-below');
+            });
+          }
+
+          function onMove(ev) {
+            var rows = Array.prototype.slice.call($('taskListContainer').querySelectorAll('.task-row'));
+            clearIndicators();
+            if (rows.length === 0) return;
+
+            var insertAt = rows.length;
+            for (var i = 0; i < rows.length; i++) {
+              var rect = rows[i].getBoundingClientRect();
+              var mid = rect.top + rect.height / 2;
+              if (ev.clientY < mid) {
+                insertAt = i;
+                rows[i].classList.add('drag-over-above');
+                break;
+              }
+              if (i === rows.length - 1) {
+                rows[i].classList.add('drag-over-below');
+              }
+            }
+            targetPos = insertAt > activeIdx ? insertAt - 1 : insertAt;
+          }
+
+          function finishDrag() {
+            handle.removeEventListener('pointermove', onMove);
+            handle.removeEventListener('pointerup', finishDrag);
+            handle.removeEventListener('pointercancel', finishDrag);
+            state.draggingTaskId = null;
+            row.classList.remove('dragging');
+            clearIndicators();
+            if (targetPos !== activeIdx) {
+              reorderActiveTaskTo(taskId, targetPos);
+              showToast('已调整下载优先级');
+            } else {
+              renderTasks();
+            }
+          }
+
+          handle.addEventListener('pointermove', onMove);
+          handle.addEventListener('pointerup', finishDrag);
+          handle.addEventListener('pointercancel', finishDrag);
+        });
+      }
+
+      /* Downloads List Rendering */
+      function renderTasks() {
+        var activeTasks = state.tasks.filter(function (t) { return t.status !== 'completed'; });
+        var doneTasks = state.tasks.filter(function (t) { return t.status === 'completed'; });
+        $('activeCountLabel').textContent = String(activeTasks.length);
+        $('doneCountLabel').textContent = String(doneTasks.length);
+
+        var list = state.downloadFilter === 'active' ? activeTasks : doneTasks;
+        var container = $('taskListContainer');
+
+        if (list.length === 0) {
+          container.innerHTML = '<div class="empty-state">' + (state.downloadFilter === 'active' ? '当前没有进行中的下载任务' : '暂无已完成的视频') + '</div>';
+          return;
+        }
+
+        container.innerHTML = '';
+        list.forEach(function (task, idx) {
+          var row = document.createElement('div');
+          row.className = 'task-row';
+
+          var top = document.createElement('div');
+          top.className = 'task-top';
+
+          if (state.downloadFilter === 'active' && activeTasks.length >= 2) {
+            var handle = document.createElement('div');
+            handle.className = 'drag-handle';
+            handle.setAttribute('aria-label', '按住拖动调整优先级');
+            handle.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" /></svg>';
+            attachDragHandle(handle, row, task.id, idx);
+            top.appendChild(handle);
+          }
+
+          var titleWrap = document.createElement('div');
+          titleWrap.className = 'task-title-wrap';
+          var title = document.createElement('div');
+          title.className = 'task-title';
+          title.textContent = task.name;
+          var meta = document.createElement('div');
+          meta.className = 'task-meta tabular';
+          meta.textContent = task.sourceType + ' · ' + task.quality + ' · ' + task.codec + ' · 输出 ' + task.format;
+          titleWrap.appendChild(title);
+          titleWrap.appendChild(meta);
+
+          var actions = document.createElement('div');
+          actions.className = 'task-actions';
+
+          if (task.status === 'completed') {
+            var playBtn = document.createElement('button');
+            playBtn.type = 'button';
+            playBtn.className = 'icon-btn accent';
+            playBtn.setAttribute('aria-label', '播放视频');
+            playBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4" /></svg>';
+            playBtn.addEventListener('click', function () { openPlayer(task); });
+            actions.appendChild(playBtn);
+
+            var moreDoneBtn = document.createElement('button');
+            moreDoneBtn.type = 'button';
+            moreDoneBtn.className = 'icon-btn';
+            moreDoneBtn.setAttribute('aria-label', '更多操作');
+            moreDoneBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>';
+            moreDoneBtn.addEventListener('click', function () { openActionSheet(task); });
+            actions.appendChild(moreDoneBtn);
+          } else {
+            var toggleBtn = document.createElement('button');
+            toggleBtn.type = 'button';
+            toggleBtn.className = 'icon-btn accent';
+            toggleBtn.setAttribute('aria-label', task.status === 'downloading' ? '暂停任务' : (task.status === 'queued' ? '优先下载' : '继续任务'));
+            toggleBtn.innerHTML = task.status === 'downloading'
+              ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></svg>'
+              : '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4" /></svg>';
+            toggleBtn.addEventListener('click', function () {
+              if (task.status === 'downloading') {
+                task.status = 'paused';
+                rebalanceActiveQueue();
+                renderTasks();
+              } else if (task.status === 'queued') {
+                moveActiveTaskToTop(task.id);
+                showToast('已优先开始下载：' + task.name);
+              } else {
+                task.status = 'queued';
+                rebalanceActiveQueue();
+                renderTasks();
+              }
+            });
+            actions.appendChild(toggleBtn);
+
+            var moreBtn = document.createElement('button');
+            moreBtn.type = 'button';
+            moreBtn.className = 'icon-btn';
+            moreBtn.setAttribute('aria-label', '更多操作');
+            moreBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>';
+            moreBtn.addEventListener('click', function () { openActionSheet(task); });
+            actions.appendChild(moreBtn);
+          }
+
+          top.appendChild(titleWrap);
+          top.appendChild(actions);
+          row.appendChild(top);
+
+          if (task.status !== 'completed') {
+            var track = document.createElement('div');
+            track.className = 'progress-track';
+            var fill = document.createElement('div');
+            fill.className = 'progress-fill' + (task.status === 'paused' ? ' paused' : '');
+            if (task.status === 'queued') {
+              fill.style.backgroundColor = 'var(--text-muted)';
+            }
+            fill.style.width = Math.min(100, task.progress).toFixed(1) + '%';
+            track.appendChild(fill);
+            row.appendChild(track);
+
+            var tel = document.createElement('div');
+            tel.className = 'task-telemetry tabular';
+            var leftTel = document.createElement('span');
+            leftTel.className = 'telemetry-status ' + task.status;
+            if (task.status === 'downloading') {
+              leftTel.textContent = Math.floor(task.progress) + '% · ' + formatSpeed(task.speedKbps);
+            } else if (task.status === 'queued') {
+              leftTel.textContent = '排队中 · ' + Math.floor(task.progress) + '%';
+            } else {
+              leftTel.textContent = '已暂停 · ' + Math.floor(task.progress) + '%';
+            }
+            var rightTel = document.createElement('span');
+            rightTel.textContent = formatSize(task.downloadedMb) + ' / ' + formatSize(task.totalMb);
+            tel.appendChild(leftTel);
+            tel.appendChild(rightTel);
+            row.appendChild(tel);
+          } else {
+            var doneTel = document.createElement('div');
+            doneTel.className = 'task-telemetry tabular';
+            var doneStatus = document.createElement('span');
+            doneStatus.className = 'telemetry-status completed';
+            doneStatus.textContent = '已完成 · ' + formatSize(task.totalMb);
+            var dur = document.createElement('span');
+            dur.textContent = task.duration || '本地可播';
+            doneTel.appendChild(doneStatus);
+            doneTel.appendChild(dur);
+            row.appendChild(doneTel);
+          }
+
+          container.appendChild(row);
+        });
+
+        if (state.downloadFilter === 'active' && activeTasks.length >= 2) {
+          var hint = document.createElement('div');
+          hint.className = 'queue-hint';
+          hint.textContent = '拖动左侧手柄调整优先级，排队任务点播放直接优先';
+          container.appendChild(hint);
+        }
+      }
+
+      $('tabActiveTasks').addEventListener('click', function () {
+        state.downloadFilter = 'active';
+        $('tabActiveTasks').classList.add('active');
+        $('tabDoneTasks').classList.remove('active');
+        renderTasks();
+      });
+
+      $('tabDoneTasks').addEventListener('click', function () {
+        state.downloadFilter = 'completed';
+        $('tabDoneTasks').classList.add('active');
+        $('tabActiveTasks').classList.remove('active');
+        renderTasks();
+      });
+
+      /* Simulated Download Ticker honoring Settings Speed Limit */
+      setInterval(function () {
+        var downloading = state.tasks.filter(function (t) { return t.status === 'downloading'; });
+        if (downloading.length === 0) return;
+        var limit = state.settings.speedLimitKbps;
+        var baseRate = Math.min(8500, state.settings.maxThreads * 580);
+        var perTaskKbps = limit > 0 ? Math.max(40, limit / downloading.length) : baseRate;
+
+        var changed = false;
+        downloading.forEach(function (t) {
+          t.speedKbps = perTaskKbps * (0.94 + Math.random() * 0.12);
+          var deltaMb = (t.speedKbps / 1024) * 0.8;
+          t.downloadedMb = Math.min(t.totalMb, t.downloadedMb + deltaMb);
+          t.progress = (t.downloadedMb / t.totalMb) * 100;
+          if (t.progress >= 100) {
+            t.progress = 100;
+            t.status = 'completed';
+            t.speedKbps = 0;
+            t.duration = '42:18';
+            rebalanceActiveQueue();
+            showToast('已完成无损封装：' + t.name + '.' + t.format.toLowerCase());
+          }
+          changed = true;
+        });
+
+        if (changed && !state.draggingTaskId && state.mode === 'interactive' && state.activeTab === 'downloads') {
+          renderTasks();
+        }
+      }, 800);
+
+      /* New Task / Switch Quality Sheet */
+      function buildProbeVariants(url) {
+        var lower = url.toLowerCase();
+        if (lower.indexOf('.mkv') !== -1) {
+          return {
+            sourceType: 'MKV 直链',
+            defaultName: '电影原盘片段_MKV',
+            variants: [
+              { id: 'p_mkv', label: '1080p · H.265 (MKV 原画)', detail: '1.38 GB · 支持 Range 续传', quality: '1080p', codec: 'H.265' }
+            ]
+          };
+        }
+        if (lower.indexOf('.mp4') !== -1) {
+          return {
+            sourceType: 'MP4 直链',
+            defaultName: '高清直链视频_MP4',
+            variants: [
+              { id: 'p_mp4', label: '1080p · H.264 (MP4 原画)', detail: '820 MB · 支持 Range 续传', quality: '1080p', codec: 'H.264' }
+            ]
+          };
+        }
+        var variants = [
+          { id: 'm1', label: '1080p · H.265', detail: '3.8 Mbps · 约 1.24 GB', quality: '1080p', codec: 'H.265' },
+          { id: 'm2', label: '1080p · H.264', detail: '5.4 Mbps · 约 1.76 GB', quality: '1080p', codec: 'H.264' },
+          { id: 'm3', label: '720p · H.264', detail: '2.1 Mbps · 约 690 MB', quality: '720p', codec: 'H.264' }
+        ];
+        if (!state.settings.preferH265) {
+          variants = [variants[1], variants[0], variants[2]];
+        }
+        return {
+          sourceType: 'M3U8',
+          defaultName: '流媒体视频_' + new Date().getMinutes() + new Date().getSeconds(),
+          variants: variants
+        };
+      }
+
+      function renderSheetVariants() {
+        var container = $('variantListContainer');
+        container.innerHTML = '';
+        state.sheetContext.variants.forEach(function (v) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'variant-row' + (state.sheetContext.selectedVariantId === v.id ? ' selected' : '');
+          btn.innerHTML =
+            '<div class="variant-left">' +
+            '<span class="radio-dot"></span>' +
+            '<span class="variant-main">' + v.label + '</span>' +
+            '</div>' +
+            '<span class="variant-sub tabular">' + v.detail + '</span>';
+          btn.addEventListener('click', function () {
+            state.sheetContext.selectedVariantId = v.id;
+            renderSheetVariants();
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function renderSheetFormats() {
+        var isM3u8 = state.sheetContext.sourceType === 'M3U8';
+        var buttons = $('sheetFormatSeg').querySelectorAll('.seg-btn');
+        buttons.forEach(function (b) {
+          var fmt = b.getAttribute('data-fmt');
+          if (fmt === 'TS') {
+            b.disabled = !isM3u8;
+          } else {
+            b.disabled = false;
+          }
+          b.classList.toggle('active', state.sheetContext.format === fmt);
+        });
+      }
+
+      function openCreateTaskSheet(prefill) {
+        state.sheetContext.mode = 'create';
+        state.sheetContext.taskId = null;
+        $('taskSheetTitle').textContent = '新建下载任务';
+        $('urlInputGroup').style.display = 'flex';
+        $('taskNameGroup').style.display = 'flex';
+        $('outputFormatGroup').style.display = 'flex';
+        $('headersCollapseGroup').style.display = 'flex';
+        $('confirmTaskSheetBtn').textContent = '开始下载';
+
+        var url = (prefill && prefill.url) ? prefill.url : 'https://cdn.example.org/hls/ep01_master.m3u8';
+        $('taskUrlInput').value = url;
+
+        if (prefill && prefill.variants) {
+          state.sheetContext.sourceType = prefill.sourceType;
+          state.sheetContext.variants = prefill.variants;
+          state.sheetContext.selectedVariantId = prefill.variants[0].id;
+          $('taskNameInput').value = prefill.name || '新下载视频';
+        } else {
+          var probed = buildProbeVariants(url);
+          state.sheetContext.sourceType = probed.sourceType;
+          state.sheetContext.variants = probed.variants;
+          state.sheetContext.selectedVariantId = probed.variants[0].id;
+          $('taskNameInput').value = probed.defaultName;
+        }
+
+        state.sheetContext.format = state.settings.defaultFormat;
+        if (state.sheetContext.sourceType !== 'M3U8' && state.sheetContext.format === 'TS') {
+          state.sheetContext.format = 'MP4';
+        }
+
+        if (prefill && prefill.headers) {
+          $('headerRefererInput').value = prefill.headers.referer || '';
+          $('headerUaInput').value = prefill.headers.ua || '';
+          $('headerCookieInput').value = prefill.headers.cookie || '';
+          state.sheetContext.headersOpen = true;
+          $('headersToggleLabel').textContent = '高级选项：已自动带入网页请求头';
+          $('headersFieldsBox').style.display = 'flex';
+        } else {
+          $('headerRefererInput').value = '';
+          $('headerUaInput').value = '';
+          $('headerCookieInput').value = '';
+          state.sheetContext.headersOpen = false;
+          $('headersToggleLabel').textContent = '高级选项：自定义请求头 (已折叠)';
+          $('headersFieldsBox').style.display = 'none';
+        }
+
+        renderSheetVariants();
+        renderSheetFormats();
+        $('taskSheetOverlay').classList.add('open');
+      }
+
+      function openSwitchQualitySheet(task) {
+        state.sheetContext.mode = 'switch';
+        state.sheetContext.taskId = task.id;
+        state.sheetContext.sourceType = task.sourceType;
+        state.sheetContext.variants = task.variants;
+        state.sheetContext.selectedVariantId = task.selectedVariantId || task.variants[0].id;
+        $('taskSheetTitle').textContent = '切换下载画质';
+        $('urlInputGroup').style.display = 'none';
+        $('taskNameGroup').style.display = 'none';
+        $('outputFormatGroup').style.display = 'none';
+        $('headersCollapseGroup').style.display = 'none';
+        $('confirmTaskSheetBtn').textContent = '确认切换画质 (清理旧分片)';
+        renderSheetVariants();
+        $('taskSheetOverlay').classList.add('open');
+      }
+
+      $('openNewTaskBtn').addEventListener('click', function () { openCreateTaskSheet(null); });
+      $('closeTaskSheetBtn').addEventListener('click', function () { $('taskSheetOverlay').classList.remove('open'); });
+
+      $('probeUrlBtn').addEventListener('click', function () {
+        var probed = buildProbeVariants($('taskUrlInput').value.trim());
+        state.sheetContext.sourceType = probed.sourceType;
+        state.sheetContext.variants = probed.variants;
+        state.sheetContext.selectedVariantId = probed.variants[0].id;
+        $('taskNameInput').value = probed.defaultName;
+        if (probed.sourceType !== 'M3U8' && state.sheetContext.format === 'TS') {
+          state.sheetContext.format = 'MP4';
+        }
+        renderSheetVariants();
+        renderSheetFormats();
+        showToast('解析完成：' + probed.sourceType);
+      });
+
+      $('fillSampleM3u8').addEventListener('click', function () {
+        $('taskUrlInput').value = 'https://cdn.example.org/hls/ep02_master.m3u8';
+        $('probeUrlBtn').click();
+      });
+      $('fillSampleMp4').addEventListener('click', function () {
+        $('taskUrlInput').value = 'https://dl.example.org/files/trailer_1080p.mp4';
+        $('probeUrlBtn').click();
+      });
+      $('fillSampleMkv').addEventListener('click', function () {
+        $('taskUrlInput').value = 'https://dl.example.org/files/concert_hevc.mkv';
+        $('probeUrlBtn').click();
+      });
+
+      $('sheetFormatSeg').addEventListener('click', function (e) {
+        var btn = e.target.closest('.seg-btn');
+        if (!btn || btn.disabled) return;
+        state.sheetContext.format = btn.getAttribute('data-fmt');
+        renderSheetFormats();
+      });
+
+      $('toggleHeadersBtn').addEventListener('click', function () {
+        state.sheetContext.headersOpen = !state.sheetContext.headersOpen;
+        $('headersFieldsBox').style.display = state.sheetContext.headersOpen ? 'flex' : 'none';
+        $('headersToggleLabel').textContent = state.sheetContext.headersOpen
+          ? '高级选项：自定义请求头 (已展开)'
+          : '高级选项：自定义请求头 (已折叠)';
+      });
+
+      $('confirmTaskSheetBtn').addEventListener('click', function () {
+        var chosen = state.sheetContext.variants.find(function (v) {
+          return v.id === state.sheetContext.selectedVariantId;
+        }) || state.sheetContext.variants[0];
+
+        if (state.sheetContext.mode === 'switch') {
+          var target = state.tasks.find(function (t) { return t.id === state.sheetContext.taskId; });
+          if (target && chosen) {
+            target.selectedVariantId = chosen.id;
+            target.quality = chosen.quality;
+            target.codec = chosen.codec;
+            target.progress = 0;
+            target.downloadedMb = 0;
+            target.status = 'downloading';
+            showToast('已切换为 ' + chosen.quality + ' · ' + chosen.codec + ' 并重新下载');
+          }
+        } else {
+          var newName = $('taskNameInput').value.trim() || '未命名视频';
+          var newTask = {
+            id: 't_' + Date.now(),
+            name: newName,
+            sourceType: state.sheetContext.sourceType,
+            quality: chosen.quality,
+            codec: chosen.codec,
+            format: state.sheetContext.format,
+            status: 'downloading',
+            progress: 2,
+            downloadedMb: 18,
+            totalMb: state.sheetContext.sourceType === 'MP4 直链' ? 820 : (state.sheetContext.sourceType === 'MKV 直链' ? 1380 : 1240),
+            speedKbps: 3800,
+            multiVariant: state.sheetContext.sourceType === 'M3U8',
+            variants: state.sheetContext.variants,
+            selectedVariantId: chosen.id
+          };
+          state.tasks.unshift(newTask);
+          rebalanceActiveQueue();
+          state.downloadFilter = 'active';
+          $('tabActiveTasks').classList.add('active');
+          $('tabDoneTasks').classList.remove('active');
+          switchTab('downloads');
+          showToast('已加入下载队列，输出格式 ' + newTask.format);
+        }
+
+        $('taskSheetOverlay').classList.remove('open');
+        renderTasks();
+      });
+
+      /* Task Action Sheet */
+      function openActionSheet(task) {
+        $('actionSheetTitle').textContent = task.name;
+        var body = $('actionSheetBody');
+        body.innerHTML = '';
+
+        if (task.status !== 'completed') {
+          var activeList = state.tasks.filter(function (t) { return t.status !== 'completed'; });
+          var activeIdx = activeList.indexOf(task);
+
+          if (activeIdx > 0 || task.status !== 'downloading') {
+            var pinBtn = document.createElement('button');
+            pinBtn.type = 'button';
+            pinBtn.className = 'action-item';
+            pinBtn.innerHTML = '<span>置顶优先下载</span><span>立即开始</span>';
+            pinBtn.addEventListener('click', function () {
+              $('actionSheetOverlay').classList.remove('open');
+              moveActiveTaskToTop(task.id);
+              showToast('已置顶并优先下载');
+            });
+            body.appendChild(pinBtn);
+          }
+        }
+
+        if (task.status !== 'completed' && task.multiVariant && task.variants.length > 1) {
+          var sq = document.createElement('button');
+          sq.type = 'button';
+          sq.className = 'action-item';
+          sq.innerHTML = '<span>切换画质 (' + task.quality + ' · ' + task.codec + ')</span><span>更改</span>';
+          sq.addEventListener('click', function () {
+            $('actionSheetOverlay').classList.remove('open');
+            openSwitchQualitySheet(task);
+          });
+          body.appendChild(sq);
+        }
+
+        var rn = document.createElement('button');
+        rn.type = 'button';
+        rn.className = 'action-item';
+        rn.innerHTML = '<span>重命名文件</span><span>编辑</span>';
+        rn.addEventListener('click', function () {
+          body.innerHTML =
+            '<div class="field-group">' +
+            '<div class="field-label">输入新名称</div>' +
+            '<input class="field-input" id="renameInput" type="text" value="' + task.name.replace(/"/g, '&quot;') + '" />' +
+            '</div>' +
+            '<div class="input-row">' +
+            '<button class="btn-secondary" id="cancelRenameBtn" type="button" style="flex:1;">取消</button>' +
+            '<button class="btn-primary" id="saveRenameBtn" type="button" style="flex:1;">保存</button>' +
+            '</div>';
+          $('cancelRenameBtn').addEventListener('click', function () { $('actionSheetOverlay').classList.remove('open'); });
+          $('saveRenameBtn').addEventListener('click', function () {
+            var val = $('renameInput').value.trim();
+            if (val) {
+              task.name = val;
+              renderTasks();
+              showToast('已重命名');
+            }
+            $('actionSheetOverlay').classList.remove('open');
+          });
+        });
+        body.appendChild(rn);
+
+        if (task.status === 'completed') {
+          var ext = document.createElement('button');
+          ext.type = 'button';
+          ext.className = 'action-item';
+          ext.innerHTML = '<span>用外部播放器打开 / 分享</span><span>系统调用</span>';
+          ext.addEventListener('click', function () {
+            $('actionSheetOverlay').classList.remove('open');
+            showToast('已调起系统应用打开 ' + task.name + '.' + task.format.toLowerCase());
+          });
+          body.appendChild(ext);
+        }
+
+        var del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'action-item danger';
+        del.innerHTML = '<span>删除任务</span><span>移除</span>';
+        del.addEventListener('click', function () {
+          body.innerHTML =
+            '<div style="font-size: 15px;">确认删除「' + task.name + '」？</div>' +
+            '<label class="check-row"><input type="checkbox" id="deleteFileChk" checked /> <span>同时删除本地已下载文件</span></label>' +
+            '<div class="input-row">' +
+            '<button class="btn-secondary" id="cancelDelBtn" type="button" style="flex:1;">取消</button>' +
+            '<button class="btn-primary" id="confirmDelBtn" type="button" style="flex:1; background-color: var(--status-error);">确认删除</button>' +
+            '</div>';
+          $('cancelDelBtn').addEventListener('click', function () { $('actionSheetOverlay').classList.remove('open'); });
+          $('confirmDelBtn').addEventListener('click', function () {
+            var withFile = $('deleteFileChk').checked;
+            state.tasks = state.tasks.filter(function (t) { return t.id !== task.id; });
+            $('actionSheetOverlay').classList.remove('open');
+            renderTasks();
+            showToast(withFile ? '已删除任务与本地文件' : '已仅删除任务记录');
+          });
+        });
+        body.appendChild(del);
+
+        $('actionSheetOverlay').classList.add('open');
+      }
+
+      $('closeActionSheetBtn').addEventListener('click', function () {
+        $('actionSheetOverlay').classList.remove('open');
+      });
+
+      /* Browser Sniffer & Filter Pipeline */
+      var initialSniffPoolPage1 = state.sniffPoolPage1.slice();
+      var initialSniffPoolPage2 = state.sniffPoolPage2.slice();
+
+      function getCurrentSniffPool() {
+        return state.samplePage === 1 ? state.sniffPoolPage1 : state.sniffPoolPage2;
+      }
+
+      function filterSniffItems() {
+        var pool = getCurrentSniffPool();
+        var activeBlack = state.blacklist.filter(function (r) { return r.enabled; });
+        var activeWhite = state.whitelist.filter(function (r) { return r.enabled; });
+        var q = state.sniffQuery.trim().toLowerCase();
+
+        var filteredOut = 0;
+        var visible = pool.filter(function (item) {
+          var haystack = (item.title + ' ' + item.url).toLowerCase();
+          if (state.drawerUseBlacklist && activeBlack.some(function (r) { return haystack.indexOf(r.keyword.toLowerCase()) !== -1; })) {
+            filteredOut += 1;
+            return false;
+          }
+          if (state.drawerUseWhitelist && activeWhite.length > 0) {
+            var hit = activeWhite.some(function (r) { return haystack.indexOf(r.keyword.toLowerCase()) !== -1; });
+            if (!hit) {
+              filteredOut += 1;
+              return false;
+            }
+          }
+          if (q && haystack.indexOf(q) === -1) {
+            return false;
+          }
+          return true;
+        });
+
+        return { visible: visible, filteredOut: filteredOut, total: pool.length };
+      }
+
+      function renderSniffList() {
+        var pool = getCurrentSniffPool();
+        var clearBtn = $('clearSniffListBtn');
+        clearBtn.disabled = pool.length === 0;
+        clearBtn.style.opacity = pool.length === 0 ? '0.45' : '1';
+
+        var res = filterSniffItems();
+        $('sniffCountBadge').textContent = String(res.visible.length);
+        $('sniffFilterSummary').textContent = '显示 ' + res.visible.length + ' 条 / 共捕获 ' + res.total + ' 条 (规则过滤 ' + res.filteredOut + ' 条)';
+
+        var container = $('sniffListContainer');
+        if (pool.length === 0) {
+          container.innerHTML = '<div class="empty-state">暂无已嗅探资源，刷新网页或播放视频将重新捕获</div>';
+          return;
+        }
+        if (res.visible.length === 0) {
+          container.innerHTML = '<div class="empty-state">没有匹配的媒体资源，可调整搜索词或过滤开关</div>';
+          return;
+        }
+
+        container.innerHTML = '';
+        res.visible.forEach(function (item) {
+          var row = document.createElement('div');
+          row.className = 'sniff-item';
+
+          var title = document.createElement('div');
+          title.className = 'sniff-title';
+          title.textContent = item.title;
+          row.appendChild(title);
+
+          var meta = document.createElement('div');
+          meta.className = 'sniff-meta tabular';
+          if (item.isLive) {
+            meta.innerHTML = item.sourceType + ' · ' + item.quality + ' · ' + item.codec + ' · <span class="warn">直播流不可完整下载</span>';
+          } else {
+            meta.innerHTML = item.sourceType + ' · 时长 ' + item.duration + ' · ' + item.quality + ' · ' + item.codec + ' · ' + item.sizeText + (item.recommended ? ' · <span class="rec">推荐正片</span>' : '');
+          }
+          row.appendChild(meta);
+
+          var acts = document.createElement('div');
+          acts.className = 'sniff-actions';
+
+          var prevBtn = document.createElement('button');
+          prevBtn.type = 'button';
+          prevBtn.className = 'btn-secondary';
+          prevBtn.textContent = '预览';
+          prevBtn.addEventListener('click', function () { openPreviewModal(item); });
+
+          var dlBtn = document.createElement('button');
+          dlBtn.type = 'button';
+          dlBtn.className = 'btn-primary';
+          dlBtn.textContent = '下载';
+          dlBtn.disabled = item.isLive;
+          if (item.isLive) {
+            dlBtn.style.opacity = '0.45';
+          }
+          dlBtn.addEventListener('click', function () {
+            $('sniffDrawerOverlay').classList.remove('open');
+            openCreateTaskSheet({
+              url: item.url,
+              sourceType: item.sourceType,
+              variants: item.variants,
+              name: item.title.replace(/\.(m3u8|mp4|mkv)$/i, ''),
+              headers: item.headers
+            });
+          });
+
+          acts.appendChild(prevBtn);
+          acts.appendChild(dlBtn);
+          row.appendChild(acts);
+          container.appendChild(row);
+        });
+      }
+
+      $('uaToggleBtn').addEventListener('click', function () {
+        state.uaDesktop = !state.uaDesktop;
+        $('uaToggleBtn').textContent = state.uaDesktop ? 'UA: 桌面版' : 'UA: 手机版';
+        showToast('已切换为' + (state.uaDesktop ? '桌面端 UA' : '移动端 UA') + '并刷新');
+      });
+
+      $('browserRefreshBtn').addEventListener('click', function () {
+        if (state.samplePage === 1) {
+          state.sniffPoolPage1 = initialSniffPoolPage1.slice();
+        } else {
+          state.sniffPoolPage2 = initialSniffPoolPage2.slice();
+        }
+        renderSniffList();
+        showToast('页面已刷新并重新探测媒体流');
+      });
+
+      $('loadSamplePage1Btn').addEventListener('click', function () {
+        state.samplePage = 1;
+        state.sniffPoolPage1 = initialSniffPoolPage1.slice();
+        $('browserUrlInput').value = 'https://media.example.org/watch/ep01';
+        $('mockPageVideoTitle').textContent = '深海微光 第01集 (HLS 流媒体播放中)';
+        $('mockPageVideoMeta').textContent = '已自动拦截到 M3U8、MP4 与 MKV 媒体请求并采集 Referer';
+        $('mockArticleHeading').textContent = '当前网页已就绪';
+        renderSniffList();
+      });
+
+      $('loadSamplePage2Btn').addEventListener('click', function () {
+        state.samplePage = 2;
+        state.sniffPoolPage2 = initialSniffPoolPage2.slice();
+        $('browserUrlInput').value = 'https://live.example.org/room/802';
+        $('mockPageVideoTitle').textContent = '赛事实时直播频道 (LIVE)';
+        $('mockPageVideoMeta').textContent = '检测到无结束标记直播流，嗅探列表将主动标注风险';
+        $('mockArticleHeading').textContent = '直播流识别示例';
+        renderSniffList();
+      });
+
+      $('clearSniffListBtn').addEventListener('click', function () {
+        if (state.samplePage === 1) {
+          state.sniffPoolPage1 = [];
+        } else {
+          state.sniffPoolPage2 = [];
+        }
+        renderSniffList();
+        showToast('已清空已嗅探资源');
+      });
+
+      function openSniffDrawer() {
+        renderSniffList();
+        $('sniffDrawerOverlay').classList.add('open');
+      }
+
+      $('openSniffDrawerBtn').addEventListener('click', openSniffDrawer);
+      $('openSniffDrawerCta').addEventListener('click', openSniffDrawer);
+      $('closeSniffDrawerBtn').addEventListener('click', function () {
+        $('sniffDrawerOverlay').classList.remove('open');
+      });
+
+      $('sniffSearchInput').addEventListener('input', function (e) {
+        state.sniffQuery = e.target.value;
+        renderSniffList();
+      });
+
+      $('drawerBlacklistSwitch').addEventListener('click', function () {
+        state.drawerUseBlacklist = !state.drawerUseBlacklist;
+        this.classList.toggle('on', state.drawerUseBlacklist);
+        this.setAttribute('aria-checked', String(state.drawerUseBlacklist));
+        renderSniffList();
+      });
+
+      $('drawerWhitelistSwitch').addEventListener('click', function () {
+        state.drawerUseWhitelist = !state.drawerUseWhitelist;
+        this.classList.toggle('on', state.drawerUseWhitelist);
+        this.setAttribute('aria-checked', String(state.drawerUseWhitelist));
+        renderSniffList();
+      });
+
+      /* Layer-2 Online Preview Modal */
+      function openPreviewModal(item) {
+        state.previewItem = item;
+        state.previewPlaying = true;
+        $('previewVideoName').textContent = item.title;
+        $('previewVideoTime').textContent = '00:14 / ' + item.duration + ' · 在线试播';
+        $('previewSeekSlider').value = '12';
+        $('previewPlayToggleBtn').textContent = '暂停试播';
+        $('previewStreamMeta').textContent = item.sourceType + ' · ' + item.quality + ' · ' + item.codec + ' · ' + item.sizeText;
+        $('confirmPreviewDownloadBtn').disabled = item.isLive;
+        $('confirmPreviewDownloadBtn').style.opacity = item.isLive ? '0.45' : '1';
+        $('previewModalOverlay').classList.add('open');
+      }
+
+      $('previewPlayToggleBtn').addEventListener('click', function () {
+        state.previewPlaying = !state.previewPlaying;
+        this.textContent = state.previewPlaying ? '暂停试播' : '继续试播';
+      });
+
+      $('previewSeekSlider').addEventListener('input', function (e) {
+        if (!state.previewItem) return;
+        var pct = Number(e.target.value);
+        var sec = Math.round((pct / 100) * 2538);
+        $('previewVideoTime').textContent = formatSeconds(sec) + ' / ' + state.previewItem.duration + ' · 在线试播';
+      });
+
+      function closePreview() {
+        $('previewModalOverlay').classList.remove('open');
+      }
+
+      $('closePreviewModalBtn').addEventListener('click', closePreview);
+      $('cancelPreviewBtn').addEventListener('click', closePreview);
+      $('confirmPreviewDownloadBtn').addEventListener('click', function () {
+        var item = state.previewItem;
+        if (!item || item.isLive) return;
+        closePreview();
+        $('sniffDrawerOverlay').classList.remove('open');
+        openCreateTaskSheet({
+          url: item.url,
+          sourceType: item.sourceType,
+          variants: item.variants,
+          name: item.title.replace(/\.(m3u8|mp4|mkv)$/i, ''),
+          headers: item.headers
+        });
+      });
+
+      /* Minimalist Fullscreen Video Player */
+      function openPlayer(task) {
+        state.playerState.playing = true;
+        state.playerState.progress = 32;
+        $('playerTitleText').textContent = task.name;
+        $('playerCodecInfo').textContent = '系统硬解播放中 · ' + task.codec + ' · ' + task.format;
+        $('playerSeekSlider').value = '32';
+        $('playerTimeLabel').textContent = '04:12 / ' + (task.duration || '13:08');
+        $('videoPlayerOverlay').classList.add('open');
+      }
+
+      $('closePlayerBtn').addEventListener('click', function () {
+        $('videoPlayerOverlay').classList.remove('open');
+      });
+
+      $('externalPlayerBtn').addEventListener('click', function () {
+        showToast('已调用系统外部播放器打开');
+      });
+
+      $('playerPlayPauseBtn').addEventListener('click', function () {
+        state.playerState.playing = !state.playerState.playing;
+        $('playerPlayIcon').innerHTML = state.playerState.playing
+          ? '<rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" />'
+          : '<polygon points="6 4 20 12 6 20 6 4" />';
+      });
+
+      $('playerSeekSlider').addEventListener('input', function (e) {
+        var pct = Number(e.target.value);
+        var cur = Math.round((pct / 100) * state.playerState.totalSeconds);
+        $('playerTimeLabel').textContent = formatSeconds(cur) + ' / ' + formatSeconds(state.playerState.totalSeconds);
+      });
+
+      $('playerSpeedGroup').addEventListener('click', function (e) {
+        var btn = e.target.closest('.speed-btn');
+        if (!btn) return;
+        state.playerState.speed = btn.getAttribute('data-rate');
+        $('playerSpeedGroup').querySelectorAll('.speed-btn').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+        showToast('播放倍速已调整为 ' + state.playerState.speed);
+      });
+
+      /* Settings Interactions */
+      $('threadsSlider').addEventListener('input', function (e) {
+        state.settings.maxThreads = Number(e.target.value);
+        $('threadsValLabel').textContent = state.settings.maxThreads + ' 线程';
+      });
+
+      $('concurrentSegGroup').addEventListener('click', function (e) {
+        var btn = e.target.closest('.seg-btn');
+        if (!btn) return;
+        state.settings.maxConcurrent = Number(btn.getAttribute('data-val'));
+        $('concurrentSegGroup').querySelectorAll('.seg-btn').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+        rebalanceActiveQueue();
+        renderTasks();
+        showToast('最大同时下载任务数已设为 ' + state.settings.maxConcurrent);
+      });
+
+      function updateSpeedLimit(kbps) {
+        state.settings.speedLimitKbps = Math.max(0, kbps);
+        $('speedLimitLabel').textContent = kbps === 0 ? '不限速' : formatSpeed(kbps);
+        $('speedPresetGroup').querySelectorAll('.seg-btn').forEach(function (b) {
+          b.classList.toggle('active', Number(b.getAttribute('data-kbps')) === kbps);
+        });
+        showToast(kbps === 0 ? '已取消全局限速' : '全局限速已实时生效：' + formatSpeed(kbps));
+      }
+
+      $('speedPresetGroup').addEventListener('click', function (e) {
+        var btn = e.target.closest('.seg-btn');
+        if (!btn) return;
+        updateSpeedLimit(Number(btn.getAttribute('data-kbps')));
+      });
+
+      $('applyCustomSpeedBtn').addEventListener('click', function () {
+        var val = Number($('customSpeedInput').value);
+        if (isNaN(val) || val < 0) return;
+        updateSpeedLimit(val);
+      });
+
+      function bindSwitch(id, getter, setter, msgFn) {
+        var el = $(id);
+        el.addEventListener('click', function () {
+          var next = !getter();
+          setter(next);
+          el.classList.toggle('on', next);
+          el.setAttribute('aria-checked', String(next));
+          if (msgFn) showToast(msgFn(next));
+        });
+      }
+
+      bindSwitch('wifiOnlySwitch',
+        function () { return state.settings.wifiOnly; },
+        function (v) { state.settings.wifiOnly = v; },
+        function (v) { return v ? '已开启仅 Wi-Fi 下载' : '已允许移动网络下载'; }
+      );
+
+      bindSwitch('preferH265Switch',
+        function () { return state.settings.preferH265; },
+        function (v) { state.settings.preferH265 = v; },
+        function (v) { return v ? '已开启优先 H.265 选流' : '已关闭 H.265 优先排序'; }
+      );
+
+      $('defaultFormatGroup').addEventListener('click', function (e) {
+        var btn = e.target.closest('.seg-btn');
+        if (!btn) return;
+        state.settings.defaultFormat = btn.getAttribute('data-fmt');
+        $('defaultFormatGroup').querySelectorAll('.seg-btn').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+        showToast('默认单选输出格式已设为 ' + state.settings.defaultFormat);
+      });
+
+      function renderRuleList(containerId, list) {
+        var container = $(containerId);
+        container.innerHTML = '';
+        list.forEach(function (rule) {
+          var item = document.createElement('div');
+          item.className = 'rule-item';
+
+          var left = document.createElement('div');
+          left.className = 'check-row';
+          var sw = document.createElement('button');
+          sw.type = 'button';
+          sw.className = 'switch-btn' + (rule.enabled ? ' on' : '');
+          sw.setAttribute('role', 'switch');
+          sw.setAttribute('aria-checked', String(rule.enabled));
+          sw.addEventListener('click', function () {
+            rule.enabled = !rule.enabled;
+            renderRuleList(containerId, list);
+            renderSniffList();
+          });
+          var txt = document.createElement('span');
+          txt.textContent = rule.keyword;
+          left.appendChild(sw);
+          left.appendChild(txt);
+
+          var del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'icon-btn';
+          del.setAttribute('aria-label', '删除关键字 ' + rule.keyword);
+          del.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>';
+          del.addEventListener('click', function () {
+            var idx = list.indexOf(rule);
+            if (idx !== -1) list.splice(idx, 1);
+            renderRuleList(containerId, list);
+            renderSniffList();
+          });
+
+          item.appendChild(left);
+          item.appendChild(del);
+          container.appendChild(item);
+        });
+      }
+
+      $('addBlacklistBtn').addEventListener('click', function () {
+        var kw = $('addBlacklistInput').value.trim();
+        if (!kw) return;
+        state.blacklist.push({ id: 'b_' + Date.now(), keyword: kw, enabled: true });
+        $('addBlacklistInput').value = '';
+        renderRuleList('settingsBlacklistContainer', state.blacklist);
+        renderSniffList();
+      });
+
+      $('addWhitelistBtn').addEventListener('click', function () {
+        var kw = $('addWhitelistInput').value.trim();
+        if (!kw) return;
+        state.whitelist.push({ id: 'w_' + Date.now(), keyword: kw, enabled: true });
+        $('addWhitelistInput').value = '';
+        renderRuleList('settingsWhitelistContainer', state.whitelist);
+        renderSniffList();
+      });
+
+      $('pickDirBtn').addEventListener('click', function () {
+        showToast('已选择公共目录：Download/LiteDL/');
+      });
+
+      $('batteryStatusBtn').addEventListener('click', function () {
+        state.settings.batteryIgnored = !state.settings.batteryIgnored;
+        this.textContent = state.settings.batteryIgnored ? '已忽略' : '去设置';
+        this.style.color = state.settings.batteryIgnored ? 'var(--status-completed)' : 'var(--status-paused)';
+        showToast(state.settings.batteryIgnored ? '已加入系统电池优化白名单' : '待开启后台电池白名单');
+      });
+
+      /* Gallery Static Snapshot Renderer */
+      function renderGallery() {
+        var grid = $('galleryGrid');
+        if (grid.children.length > 0) return;
+
+        var cards = [
+          {
+            title: '1. 下载列表 (进行中与已完成)',
+            body:
+              '<div class="app-header"><h1>下载</h1><button class="btn-primary" type="button"><span>+ 新建</span></button></div>' +
+              '<div class="seg-bar-wrap"><div class="seg-control full"><button class="seg-btn active" type="button">下载中 (2)</button><button class="seg-btn" type="button">已完成 (2)</button></div></div>' +
+              '<div class="scroll-body"><div class="task-list">' +
+              '<div class="task-row"><div class="task-top"><div class="task-title-wrap"><div class="task-title">纪录片_深海微光_第01集</div><div class="task-meta">M3U8 · 1080p · H.265 · 输出 MP4</div></div><div class="task-actions"><span class="icon-btn accent"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></span></div></div><div class="progress-track"><div class="progress-fill" style="width: 64%;"></div></div><div class="task-telemetry tabular"><span class="telemetry-status downloading">64% · 4.2 MB/s</span><span>812 MB / 1.24 GB</span></div></div>' +
+              '<div class="task-row"><div class="task-top"><div class="task-title-wrap"><div class="task-title">产品发布会完整回放_2026</div><div class="task-meta">MKV 直链 · 1080p · H.265 · 输出 MKV</div></div><div class="task-actions"><span class="icon-btn accent"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span></div></div><div class="progress-track"><div class="progress-fill paused" style="width: 32%;"></div></div><div class="task-telemetry tabular"><span class="telemetry-status paused">已暂停 · 32%</span><span>448 MB / 1.38 GB</span></div></div>' +
+              '<div class="task-row"><div class="task-top"><div class="task-title-wrap"><div class="task-title">城市航拍延时_4K片段</div><div class="task-meta">M3U8 · 2160p · H.265 · 输出 MP4</div></div><div class="task-actions"><span class="icon-btn accent"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span></div></div><div class="task-telemetry tabular"><span class="telemetry-status completed">已完成 · 642 MB</span><span>13:08</span></div></div>' +
+              '</div></div>'
+          },
+          {
+            title: '2. 新建解析与 H.265 选流',
+            body:
+              '<div class="sheet-header"><h2>新建下载任务</h2></div>' +
+              '<div class="sheet-body">' +
+              '<div class="field-group"><div class="field-label">视频链接 (M3U8 / MP4 / MKV)</div><input class="field-input" type="text" readonly value="https://cdn.example.org/hls/ep01_master.m3u8" /></div>' +
+              '<div class="field-group"><div class="field-label">可选画质与编码 (默认优先 H.265)</div>' +
+              '<div class="variant-list">' +
+              '<div class="variant-row selected"><div class="variant-left"><span class="radio-dot"></span><span class="variant-main">1080p · H.265</span></div><span class="variant-sub tabular">3.8 Mbps</span></div>' +
+              '<div class="variant-row"><div class="variant-left"><span class="radio-dot"></span><span class="variant-main">1080p · H.264</span></div><span class="variant-sub tabular">5.4 Mbps</span></div>' +
+              '<div class="variant-row"><div class="variant-left"><span class="radio-dot"></span><span class="variant-main">720p · H.264</span></div><span class="variant-sub tabular">2.1 Mbps</span></div>' +
+              '</div></div>' +
+              '<div class="field-group"><div class="field-label">输出格式 (单选输出 1 份)</div><div class="seg-control full"><button class="seg-btn active" type="button">MP4（推荐）</button><button class="seg-btn" type="button">MKV</button><button class="seg-btn" type="button">TS</button></div></div>' +
+              '<div class="field-group"><div class="field-label">已自动带入网页请求头</div><input class="field-input" type="text" readonly value="Referer: https://media.example.org/" /></div>' +
+              '</div>' +
+              '<div class="sheet-footer"><button class="btn-primary full" type="button">开始下载</button></div>'
+          },
+          {
+            title: '3. 浏览器嗅探、过滤与预览确认',
+            body:
+              '<div class="sheet-header"><h2>已嗅探资源</h2><button class="btn-secondary" type="button">清空</button></div>' +
+              '<div class="sheet-body">' +
+              '<input class="field-input" type="text" readonly value="过滤词：1080 / master" />' +
+              '<div class="tabular" style="font-size: 13px; color: var(--text-muted);">显示 3 条 / 共捕获 4 条 (规则过滤 1 条)</div>' +
+              '<div class="sniff-item"><div class="sniff-title">ep01_master.m3u8</div><div class="sniff-meta tabular">M3U8 · 时长 42:18 · 1080p · H.265 · <span class="rec">推荐正片</span></div><div class="sniff-actions"><button class="btn-secondary" type="button">预览</button><button class="btn-primary" type="button">下载</button></div></div>' +
+              '<div class="sniff-item"><div class="sniff-title">ep01_backup.mp4</div><div class="sniff-meta tabular">MP4 直链 · 820 MB · 支持续传</div><div class="sniff-actions"><button class="btn-secondary" type="button">预览</button><button class="btn-primary" type="button">下载</button></div></div>' +
+              '<div class="sniff-item"><div class="sniff-title">director_cut.mkv</div><div class="sniff-meta tabular">MKV 直链 · 1.38 GB · 支持续传</div><div class="sniff-actions"><button class="btn-secondary" type="button">预览</button><button class="btn-primary" type="button">下载</button></div></div>' +
+              '</div>'
+          },
+          {
+            title: '4. 设置与极简播放器',
+            body:
+              '<div class="app-header"><h1>设置</h1></div>' +
+              '<div class="scroll-body">' +
+              '<div class="settings-group-label">下载性能</div>' +
+              '<div class="settings-group">' +
+              '<div class="setting-row"><div class="setting-line"><span class="setting-title">单任务最大线程数</span><span class="setting-value tabular">8 线程</span></div></div>' +
+              '<div class="setting-row"><div class="setting-line"><span class="setting-title">全局最大下载速率</span><span class="setting-value tabular">2.0 MB/s</span></div></div>' +
+              '<div class="setting-row"><div class="setting-line"><span class="setting-title">优先选择 H.265 流</span><span class="setting-value">已开启</span></div></div>' +
+              '<div class="setting-row"><div class="setting-line"><span class="setting-title">默认输出格式</span><span class="setting-value">MP4</span></div></div>' +
+              '</div>' +
+              '<div class="settings-group-label">内置轻量播放器预览</div>' +
+              '<div style="padding: 0 16px;">' +
+              '<div class="player-frame-box" style="color: #F2F5F8;"><div style="font-size: 15px; font-weight: 600;">城市航拍延时_4K片段</div><div class="tabular" style="font-size: 13px; opacity: 0.82;">04:12 / 13:08 · H.265 · 1.0x</div></div>' +
+              '</div></div>'
+          }
+        ];
+
+        cards.forEach(function (card) {
+          var wrap = document.createElement('div');
+          wrap.className = 'phone-wrap';
+          var label = document.createElement('div');
+          label.className = 'artboard-label';
+          label.textContent = card.title;
+          var frame = document.createElement('div');
+          frame.className = 'phone-frame';
+          frame.innerHTML =
+            '<div class="status-bar tabular"><span>11:20</span><span>5G</span></div>' +
+            '<div class="app-viewport">' + card.body + '</div>';
+          wrap.appendChild(label);
+          wrap.appendChild(frame);
+          grid.appendChild(wrap);
+        });
+      }
+
+      /* Initial Render */
+      renderTasks();
+      renderSniffList();
+      renderRuleList('settingsBlacklistContainer', state.blacklist);
+      renderRuleList('settingsWhitelistContainer', state.whitelist);
+    })();
+  </script>
+</body>
+</html>

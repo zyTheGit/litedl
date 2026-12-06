@@ -1,0 +1,20 @@
+/// 系统返回键（含 Android 左缘返回手势）在嗅探页的落点决策。
+///
+/// 背景：嗅探页挂在根路由的 `IndexedStack` 里，默认返回会 pop 根路由直接退出
+/// Activity，WebView 随之销毁、地址栏回到 `about:blank`。这里把「是否还有上一页」
+/// 与「嗅探 Tab 是否在前台」收在一个纯函数里，便于单测覆盖两个分支。
+enum BrowserBackIntent {
+  /// 交给 WebView 回退到上一页。
+  webViewBack,
+
+  /// 交给系统退出应用（无可回退历史）。
+  exitApp,
+}
+
+BrowserBackIntent resolveBrowserBackIntent({
+  required bool tabActive,
+  required bool canGoBack,
+}) {
+  if (tabActive && canGoBack) return BrowserBackIntent.webViewBack;
+  return BrowserBackIntent.exitApp;
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon foreground: download arrow over a landing tray.
+     Geometry is the master 1024px artwork scaled by 0.0755 into the 108x108
+     viewport, so the whole mark stays inside the 66dp safe circle (max radius
+     32.4dp) and is never clipped by a circular launcher mask. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M54,32.1V62.0M54,62.9L42.2,51.1M54,62.9L65.8,51.1M38.45,75.6H69.55"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="8.3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

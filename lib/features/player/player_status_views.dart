@@ -1,0 +1,94 @@
+import 'package:flutter/material.dart';
+import 'package:litedl/shared/theme/app_theme.dart';
+import 'package:litedl/shared/widgets/app_icons.dart';
+
+/// 全屏播放器图标按钮（44×44 热区）。
+class PlayerIconButton extends StatelessWidget {
+  const PlayerIconButton({
+    super.key,
+    required this.tooltip,
+    required this.onPressed,
+    required this.child,
+  });
+
+  final String tooltip;
+  final VoidCallback onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: child,
+      padding: const EdgeInsets.all(10),
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      color: Colors.white,
+    );
+  }
+}
+
+/// 全屏播放器加载占位。
+class PlayerLoadingView extends StatelessWidget {
+  const PlayerLoadingView({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: SizedBox(
+        width: 36,
+        height: 36,
+        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+      ),
+    );
+  }
+}
+
+/// 全屏播放器错误与重试视图。
+class PlayerErrorView extends StatelessWidget {
+  const PlayerErrorView({
+    super.key,
+    required this.message,
+    required this.onRetry,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AppIcon(AppIconKind.retry, size: 36, color: Colors.white54),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.bodyMedium.copyWith(color: Colors.white),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 44,
+              child: FilledButton(
+                onPressed: onRetry,
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.accent,
+                  foregroundColor: colors.onAccent,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
+                child: const Text('重试', maxLines: 1, softWrap: false),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
