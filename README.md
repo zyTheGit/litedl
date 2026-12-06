@@ -28,10 +28,12 @@
 
 前往 GitHub Releases 获取构建产物：<https://github.com/zyTheGit/litedl/releases>
 
-- **主流真机推荐**：`LiteDL-<tag>-arm64-v8a.apk`（64 位 ARM，约 9.4 MiB）
+- **主流真机推荐**：`LiteDL-<tag>-arm64-v8a.apk`（64 位 ARM，约 9.8 MiB）
 - **老旧 32 位设备**：`LiteDL-<tag>-armeabi-v7a.apk`
 - **x86_64 模拟器**：`LiteDL-<tag>-x86_64.apk`
 - **完整性校验**：发布页附带 `SHA256SUMS.txt`，可在下载目录执行 `sha256sum -c SHA256SUMS.txt` 校验。
+
+> **发布状态（2026-12-06）**：`v1.0.0` Tag 已推送，但首次自动发布在 verify 阶段失败（CI runner 上缺少 `gradlew` / `gradlew.bat` / `gradle-wrapper.jar` 包装脚本，未随仓库提交），Releases 暂无附件。当前可按下方「本地开发与验证」自行构建；补齐 Gradle Wrapper 后重跑发布工作流即可恢复自动分包。
 
 > 注：当前工程 Release 包使用侧载签名（debug keystore），首次安装或从其他签名版本覆盖时如提示签名冲突，需先卸载旧版本。
 

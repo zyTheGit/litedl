@@ -4,13 +4,13 @@
 
 - **项目名称**：`LiteDL`（极简移动端视频下载器）
 - **项目根目录**：`C:\zy\project_other\ai-projects\lite-video-downloader`
-- **当前阶段**：**M1 基线已完成并验证通过**，可直接进入 **M2 ～ M4** 开发（接手模型作为**开发执行方**请直接阅读 `docs/DEV_HANDOFF_M2_M4.md`）。
+- **当前阶段**：**M1～M4 全部交付并已发布 v1.0.0**（2026-12-06，Tag `v1.0.0` 已推送）。进入**发布后维护期**：按 `docs/CHANGELOG.md` 追踪问题修复与增量特性（截至 2026-12-06 已有 11 条变更记录，如失败详情面板、结果页视图切换等）；接手开发时以 CHANGELOG 最新条目 + `docs/reviews/DELIVERY_SUMMARY.md` 为基线。
 
-### M1 已完成与实测基线
-- **环境已验证**：Flutter `3.47.5` / Dart `3.13.4` / Android SDK `36.0.0`（`com.litedl.app`，`minSdk = 24`，R8 混淆与资源收缩已开启）。
-- **原生引擎**（`android/app/src/main/kotlin/com/litedl/app/`）：`SourceProber`（M3U8 H.265 优先、AES-128、DRM/LIVE、MP4/MKV `HEAD`/`Range`）、`TaskDatabase`（SQLite WAL）、`RateLimiter`（令牌桶）、`SchedulerPolicy`（置顶抢占/Range 分块）、`UnitWorker`、`DownloadEngine`、`DownloadService`（`dataSync` 前台保活）、`LosslessRemuxer`（M1 桩：同容器直出 + M3U8→TS）、`MainActivity`。
-- **Flutter UI**（`lib/`）：`AppColors`/`AppTypography`、`DownloadEngineGateway`、`DownloadsController`、`DownloadsPage`、`TaskSheet`（新建+切画质）、`SettingsPage`、`BrowserPage`（M3 占位）。
-- **门禁实测**：`flutter analyze` 0 issues；`flutter test` **10/10 通过**；`.\gradlew.bat testDebugUnitTest` **9/9 通过**；`app-arm64-v8a-release.apk` **16.6 MB**（`17,401,847` bytes）。
+### v1.0.0 基线（M2～M4 交付 + 后续修复）
+- **交付范围**：Task A（零 FFmpeg 无损重封装引擎）→ Task B（内置播放器与在线预览）→ Task C（WebView 嗅探/过滤/双层预览）→ Task D（Wave 2 集成、体积压测、MVP 全量验收），详见 `docs/reviews/DELIVERY_SUMMARY.md`。
+- **环境**：Flutter `3.47.5` / Dart `3.13.4` / Android SDK `36.0.0`（`com.litedl.app`，`minSdk = 24`，R8 混淆与资源收缩已开启）。
+- **门禁实测（v1.0.0 发布时）**：`flutter analyze` 0 issues；`flutter test` **128/128 通过**；`:app:testDebugUnitTest` 全绿；`app-arm64-v8a-release.apk` **约 9.8 MiB**（10,270,700 B，红线 ≤ 18 MiB）。
+- **已知遗留**：GitHub Actions 自动发布首次运行在 verify 阶段失败（`gradlew` / `gradle-wrapper.jar` 未随仓库提交，CI 上 `chmod: cannot access 'gradlew'`），Releases 暂无产物，本地构建不受影响；补齐 Gradle Wrapper 后推 Tag 重跑即可。
 
 ---
 
@@ -36,5 +36,6 @@
 
 ## 4. 下一步行动
 
-1. 开发模型按 `docs/DEV_HANDOFF_M2_M4.md` 依次完成 **Task A → Task B → Task C → Task D** 编码与自测，生成 `docs/reviews/TASK_{A,B,C,D}_REPORT.md` 与 `docs/reviews/DELIVERY_SUMMARY.md`。
-2. 全部完成后由主控模型统一审核交付代码与报告。
+1. **发布链路修复**：将 `android/gradlew`、`android/gradlew.bat`、`android/gradle/wrapper/gradle-wrapper.jar` 补入仓库（当前 CI 因缺包装脚本在 verify 失败），修复后重跑 `v1.0.0` 发布工作流产出 Releases 附件。
+2. **真机端到端验收**：`docs/reviews/DELIVERY_SUMMARY.md` 第 6 节余留的真机验收项逐项走查。
+3. **增量迭代**：新变更按 `docs/CHANGELOG.md` 既有格式追加（一次交付一条，含问题、根因、改动明细、验证与回滚）。
