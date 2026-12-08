@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:litedl/features/browser/browser_page.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/downloads/downloads_page.dart';
+import 'package:litedl/features/settings/app_lock_gate.dart';
 import 'package:litedl/features/settings/settings_page.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
@@ -61,7 +62,10 @@ class _LiteDlAppState extends State<LiteDlApp> {
       themeMode: _themeMode,
       theme: _lightTheme,
       darkTheme: _darkTheme,
-      home: _MainShell(controller: widget.controller),
+      home: AppLockGate(
+        controller: widget.controller,
+        child: _MainShell(controller: widget.controller),
+      ),
     );
   }
 }

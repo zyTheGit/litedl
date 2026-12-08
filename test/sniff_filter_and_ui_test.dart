@@ -138,6 +138,19 @@ class _FakeGateway implements DownloadEngineGateway {
 
   @override
   Future<bool> hasSaveDirAccess(String saveDirUri) async => true;
+
+  @override
+  Future<Set<String>> findMissingFiles(List<String> outputPaths) async =>
+      const <String>{};
+
+  @override
+  Future<int> getBrowserCacheBytes() async => 0;
+
+  @override
+  Future<String> getAppLockCapability() async => 'NONE';
+
+  @override
+  Future<bool> authenticateAppLock() async => false;
 }
 
 SniffItem item(String url, {String title = '', bool probing = false}) =>

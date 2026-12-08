@@ -17,8 +17,8 @@ NavigationAction _action(String url) {
 
 void main() {
   group('确认弹框', () {
-    testWidgets('展示两端站点与完整地址，取消返回 false', (tester) async {
-      bool? result;
+    testWidgets('展示两端站点与完整地址，取消返回 cancel', (tester) async {
+      CrossDomainPromptResult? result;
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(Brightness.light),
@@ -55,11 +55,11 @@ void main() {
 
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
-      expect(result, isFalse);
+      expect(result, CrossDomainPromptResult.cancel);
     });
 
-    testWidgets('没有来源站点时回落为占位符，继续返回 true', (tester) async {
-      bool? result;
+    testWidgets('没有来源站点时回落为占位符，继续返回 proceed', (tester) async {
+      CrossDomainPromptResult? result;
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(Brightness.dark),
@@ -89,7 +89,7 @@ void main() {
 
       await tester.tap(find.text('继续访问'));
       await tester.pumpAndSettle();
-      expect(result, isTrue);
+      expect(result, CrossDomainPromptResult.proceed);
     });
   });
 

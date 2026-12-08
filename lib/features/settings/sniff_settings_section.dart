@@ -18,6 +18,7 @@ class SniffSettingsSection extends StatefulWidget {
     required this.confirmCrossSiteNavigation,
     required this.onConfirmChanged,
     required this.historyCount,
+    required this.loadCacheBytes,
     required this.onClearBrowserData,
     this.onClearCookies,
   });
@@ -30,6 +31,7 @@ class SniffSettingsSection extends StatefulWidget {
   final bool confirmCrossSiteNavigation;
   final ValueChanged<bool> onConfirmChanged;
   final int historyCount;
+  final Future<int> Function() loadCacheBytes;
   final Future<void> Function() onClearBrowserData;
   final Future<void> Function()? onClearCookies;
 
@@ -96,6 +98,7 @@ class _SniffSettingsSectionState extends State<SniffSettingsSection> {
         ),
         StorageMaintenanceSection(
           historyCount: widget.historyCount,
+          loadCacheBytes: widget.loadCacheBytes,
           onClear: widget.onClearBrowserData,
           onClearCookies: widget.onClearCookies,
         ),

@@ -55,6 +55,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.core:core-ktx:1.13.1")
+    // 应用锁：系统指纹/锁屏凭据验证（BiometricPrompt），无自定义 UI。
+    implementation("androidx.biometric:biometric:1.1.0")
     // Task A: 复用 video_player 已引入的媒体解封装能力，仅加 extractor 一个模块，零 FFmpeg。
     // media3 1.x 将 common/container/decoder 发布为 runtime 级依赖，编译期需显式声明
     // media3-common。版本与 video_player_android 2.13.0 携带的 media3 对齐（1.9.2），

@@ -21,6 +21,7 @@ class DownloadsController extends ChangeNotifier {
     _confirmCrossSiteNavigation =
         settingsStore.loadConfirmCrossSiteNavigation();
     _blockWebRtc = settingsStore.loadBlockWebRtc();
+    _appLockEnabled = settingsStore.loadAppLock();
     _proxyConfig = settingsStore.loadProxyConfig();
     browserHistory = BrowserHistoryLog(
       initial: settingsStore.loadBrowserHistory(),
@@ -47,6 +48,8 @@ class DownloadsController extends ChangeNotifier {
   late List<FilterRule> _whitelist;
   late bool _confirmCrossSiteNavigation;
   late bool _blockWebRtc;
+  late bool _appLockEnabled;
+  bool _authInFlight = false;
   late ProxyConfig _proxyConfig;
   SystemStatus _systemStatus = const SystemStatus(
     notificationsGranted: true,
@@ -54,6 +57,7 @@ class DownloadsController extends ChangeNotifier {
     isWifiConnected: true,
   );
   bool _initialized = false;
+  Set<String> _missingOutputPaths = const <String>{};
 
   List<DownloadTask> get tasks => _tasks;
   List<DownloadTask> get activeTasks =>
@@ -68,10 +72,18 @@ class DownloadsController extends ChangeNotifier {
   /// 嗅探页跳转到其它站点前是否弹框确认（默认开启）。
   bool get confirmCrossSiteNavigation => _confirmCrossSiteNavigation;
   bool get blockWebRtc => _blockWebRtc;
+  bool get appLockEnabled => _appLockEnabled;
+
+  /// 是否正在等待系统验证；应用锁据此区分「自己拉起的验证」与真正切后台。
+  bool get authInFlight => _authInFlight;
   ProxyConfig get proxyConfig => _proxyConfig;
   SystemStatus get systemStatus => _systemStatus;
   bool get initialized => _initialized;
   Listenable get filterRulesListenable => _filterRulesVersion;
+
+  /// 已完成任务的输出文件是否已被外部删除/移动（列表据此标记「文件已丢失」）。
+  bool isOutputMissing(String? outputPath) =>
+      outputPath != null && _missingOutputPaths.contains(outputPath);
 
   Future<void> init() async {
     try {
@@ -81,6 +93,7 @@ class DownloadsController extends ChangeNotifier {
       await verifySaveDirAccess();
       _tasks = await gateway.listTasks();
       _systemStatus = await gateway.checkPermissionsAndBattery();
+      await refreshMissingFiles();
     } catch (_) {
       // Non-fatal in unit tests or unsupported desktop hosts.
     }
@@ -182,6 +195,21 @@ class DownloadsController extends ChangeNotifier {
     await updateConfig(_config.copyWith(saveDirUri: ''));
   }
 
+  /// 重新核对已完成任务的输出文件是否存在；结果有变化才通知界面。
+  Future<void> refreshMissingFiles() async {
+    final paths = [
+      for (final task in _tasks)
+        if (task.status.isCompleted &&
+            task.outputPath != null &&
+            task.outputPath!.isNotEmpty)
+          task.outputPath!,
+    ];
+    final missing = await gateway.findMissingFiles(paths);
+    if (_setEquals(missing, _missingOutputPaths)) return;
+    _missingOutputPaths = missing;
+    notifyListeners();
+  }
+
   Future<void> updateConfig(EngineConfig next) async {
     _config = next;
     notifyListeners();
@@ -195,6 +223,35 @@ class DownloadsController extends ChangeNotifier {
     notifyListeners();
     await settingsStore.saveBlockWebRtc(value);
   }
+
+  /// 开启应用锁需先通过系统验证；关闭不验证（用户此刻已在应用内）。
+  Future<AppLockToggleResult> setAppLockEnabled(bool value) async {
+    if (value == _appLockEnabled) return AppLockToggleResult.updated;
+    if (value) {
+      final capability = await gateway.getAppLockCapability();
+      if (capability == 'NONE') return AppLockToggleResult.unavailable;
+      if (!await _authenticate()) return AppLockToggleResult.cancelled;
+    }
+    _appLockEnabled = value;
+    notifyListeners();
+    await settingsStore.saveAppLock(value);
+    return AppLockToggleResult.updated;
+  }
+
+  /// 锁屏页/冷启动时调用；成功后由 AppLockGate 负责解锁界面。
+  Future<bool> unlockWithAuth() => _authenticate();
+
+  Future<bool> _authenticate() async {
+    if (_authInFlight) return false;
+    _authInFlight = true;
+    try {
+      return await gateway.authenticateAppLock();
+    } finally {
+      _authInFlight = false;
+    }
+  }
+
+  Future<int> getBrowserCacheBytes() => gateway.getBrowserCacheBytes();
 
   Future<void> updateProxyConfig(ProxyConfig next) async {
     if (next == _proxyConfig) return;
@@ -299,6 +356,13 @@ class DownloadsController extends ChangeNotifier {
     }
     return uri;
   }
+}
+
+enum AppLockToggleResult { updated, cancelled, unavailable }
+
+bool _setEquals(Set<String> a, Set<String> b) {
+  if (a.length != b.length) return false;
+  return a.containsAll(b);
 }
 
 bool _taskListsEqual(List<DownloadTask> a, List<DownloadTask> b) {

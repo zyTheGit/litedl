@@ -1,17 +1,24 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:litedl/shared/theme/app_theme.dart';
+import 'package:litedl/shared/utils/formatters.dart';
 
 /// 设置页「嗅探」板块内的浏览数据清理行：一键清除网页缓存与浏览记录（可选同步清除 Cookie 与登录态）。
 class StorageMaintenanceSection extends StatefulWidget {
   const StorageMaintenanceSection({
     super.key,
     required this.historyCount,
+    required this.loadCacheBytes,
     required this.onClear,
     this.onClearCookies,
   });
 
   final int historyCount;
+
+  /// 读取内置浏览器网页缓存占用字节数；失败时调用方返回 0。
+  final Future<int> Function() loadCacheBytes;
   final Future<void> Function() onClear;
   final Future<void> Function()? onClearCookies;
 
@@ -22,6 +29,19 @@ class StorageMaintenanceSection extends StatefulWidget {
 
 class _StorageMaintenanceSectionState extends State<StorageMaintenanceSection> {
   bool _busy = false;
+  int? _cacheBytes;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadCacheBytes());
+  }
+
+  Future<void> _loadCacheBytes() async {
+    final bytes = await widget.loadCacheBytes();
+    if (!mounted) return;
+    setState(() => _cacheBytes = bytes);
+  }
 
   Future<void> _confirmAndClear() async {
     final colors = context.appColors;
@@ -121,6 +141,7 @@ class _StorageMaintenanceSectionState extends State<StorageMaintenanceSection> {
       if (clearCookies && widget.onClearCookies != null) {
         await widget.onClearCookies!();
       }
+      await _loadCacheBytes();
       messenger.showSnackBar(
         SnackBar(
           content: Text(
@@ -154,7 +175,9 @@ class _StorageMaintenanceSectionState extends State<StorageMaintenanceSection> {
                       .copyWith(color: colors.textPrimary),
                 ),
                 Text(
-                  '网页缓存 · 浏览记录 ${widget.historyCount} 条',
+                  _cacheBytes == null
+                      ? '网页缓存 · 浏览记录 ${widget.historyCount} 条'
+                      : '网页缓存 ${formatBytes(_cacheBytes!)} · 浏览记录 ${widget.historyCount} 条',
                   style: AppTypography.meta.copyWith(color: colors.textMuted),
                 ),
               ],

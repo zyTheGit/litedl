@@ -29,6 +29,7 @@ class AppSettingsStore {
   static const _kHistory = 'cfg_browser_history';
   static const _kConfirmCrossSite = 'cfg_confirm_cross_site';
   static const _kBlockWebRtc = 'cfg_block_webrtc';
+  static const _kAppLock = 'cfg_app_lock';
   static const _kProxyMode = 'cfg_proxy_mode';
   static const _kProxyHost = 'cfg_proxy_host';
   static const _kProxyPort = 'cfg_proxy_port';
@@ -122,6 +123,11 @@ class AppSettingsStore {
 
   Future<void> saveBlockWebRtc(bool value) =>
       _prefs.setBool(_kBlockWebRtc, value);
+
+  /// 应用锁，默认关闭。
+  bool loadAppLock() => _prefs.getBool(_kAppLock) ?? false;
+
+  Future<void> saveAppLock(bool value) => _prefs.setBool(_kAppLock, value);
 
   ProxyConfig loadProxyConfig() => ProxyConfig(
         mode: ProxyMode.fromWire(_prefs.getString(_kProxyMode)),

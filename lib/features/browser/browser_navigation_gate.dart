@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import 'package:litedl/features/browser/browser_constants.dart';
+import 'package:litedl/features/browser/cross_domain_block_sheet.dart';
 import 'package:litedl/features/browser/cross_domain_dialog.dart';
 import 'package:litedl/features/browser/cross_domain_guard.dart';
 import 'package:litedl/features/browser/sniff_capture_bridge.dart';
@@ -23,6 +24,7 @@ class BrowserNavigationGate {
     required this.confirmEnabled,
     required this.context,
     required this.onLog,
+    this.onBlockDomain,
   });
 
   final CrossDomainGuard guard;
@@ -32,6 +34,9 @@ class BrowserNavigationGate {
 
   final BuildContext Function() context;
   final void Function(String message) onLog;
+
+  /// 弹窗一键加黑：把用户确认后的关键字写进嗅探黑名单。
+  final Future<void> Function(String keyword)? onBlockDomain;
 
   Future<void> _tail = Future<void>.value();
   String? _lastAllowedUrl;
@@ -145,16 +150,25 @@ class BrowserNavigationGate {
       onLog('页面已销毁，跳过跳转确认');
       return true;
     }
-    final proceed = await showCrossDomainPrompt(
+    final promptHost = targetHost.isEmpty ? target : targetHost;
+    final result = await showCrossDomainPrompt(
       ctx,
       fromHost: guard.currentSite,
-      targetHost: targetHost.isEmpty ? target : targetHost,
+      targetHost: promptHost,
       targetUrl: target,
     );
-    if (proceed) {
+    if (result == CrossDomainPromptResult.proceed) {
       guard.enter(target);
       onLog('确认跨站跳转 ${SniffCaptureBridge.shortenUrl(target)}');
       return false;
+    }
+    if (result == CrossDomainPromptResult.blockDomain) {
+      if (!ctx.mounted) return true;
+      final keyword = await showBlockDomainSheet(ctx, defaultKeyword: promptHost);
+      if (keyword != null) {
+        await onBlockDomain?.call(keyword);
+        onLog('已加入黑名单 $keyword');
+      }
     }
     onLog('已取消跨站跳转 ${SniffCaptureBridge.shortenUrl(target)}');
     return true;

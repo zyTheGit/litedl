@@ -3,17 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
 
-/// 跨站跳转二次确认弹框；返回 `true` 表示用户选择继续访问。
+/// 跨站确认结果：继续访问 / 取消 / 一键把目标域名加入嗅探黑名单。
+enum CrossDomainPromptResult { proceed, cancel, blockDomain }
+
+/// 跨站跳转二次确认弹框。
 ///
 /// 独立成文件：`BrowserPage` 已接近 400 行上限（棘轮规则只减不增），而这块
 /// 只是纯 UI，与页面状态无关。
-Future<bool> showCrossDomainPrompt(
+Future<CrossDomainPromptResult> showCrossDomainPrompt(
   BuildContext context, {
   required String? fromHost,
   required String targetHost,
   required String targetUrl,
 }) async {
-  final proceed = await showDialog<bool>(
+  final result = await showDialog<CrossDomainPromptResult>(
     context: context,
     barrierDismissible: true,
     builder: (_) => _CrossDomainDialog(
@@ -22,7 +25,8 @@ Future<bool> showCrossDomainPrompt(
       targetUrl: targetUrl,
     ),
   );
-  return proceed == true;
+  // 点遮罩关闭视为取消，与「取消」按钮等价。
+  return result ?? CrossDomainPromptResult.cancel;
 }
 
 class _CrossDomainDialog extends StatelessWidget {
@@ -110,10 +114,23 @@ class _CrossDomainDialog extends StatelessWidget {
         ],
       ),
       actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(CrossDomainPromptResult.blockDomain),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 44),
+            foregroundColor: colors.statusError,
+          ),
+          child: Text(
+            '加黑此域名',
+            maxLines: 1,
+            softWrap: false,
+            style: AppTypography.metaSemiBold.copyWith(color: colors.statusError),
+          ),
+        ),
         SizedBox(
           height: 44,
           child: OutlinedButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => Navigator.of(context).pop(CrossDomainPromptResult.cancel),
             style: OutlinedButton.styleFrom(
               backgroundColor: colors.bgSecondary,
               side: BorderSide(color: colors.borderHairline),
@@ -132,7 +149,7 @@ class _CrossDomainDialog extends StatelessWidget {
         SizedBox(
           height: 44,
           child: FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => Navigator.of(context).pop(CrossDomainPromptResult.proceed),
             style: FilledButton.styleFrom(
               backgroundColor: colors.accent,
               foregroundColor: colors.onAccent,

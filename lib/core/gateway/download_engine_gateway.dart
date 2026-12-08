@@ -42,6 +42,23 @@ abstract class DownloadEngineGateway {
 
   /// 校验已保存的 SAF 目录是否仍有持久化写权限（用户撤销授权 / 存储移除后为 false）。
   Future<bool> hasSaveDirAccess(String saveDirUri);
+
+  /// 检查已完成任务的输出文件是否仍在，返回其中已不存在的路径。
+  ///
+  /// 被清理软件删除、用户手动移动或 SAF 授权失效后，列表据此标记「文件已丢失」。
+  /// 返回空集合表示全部存在；无原生实现（桌面/测试宿主）同样视为全部存在。
+  Future<Set<String>> findMissingFiles(List<String> outputPaths);
+
+  /// 内置浏览器网页缓存占用字节数（WebView HTTP/资源缓存）。
+  ///
+  /// 不含已下载视频与下载临时分片；无原生实现时返回 0。
+  Future<int> getBrowserCacheBytes();
+
+  /// 应用锁可用能力：`BIOMETRIC` / `CREDENTIAL` / `NONE`。
+  Future<String> getAppLockCapability();
+
+  /// 拉起系统指纹或锁屏密码验证；验证成功返回 true，取消或失败返回 false。
+  Future<bool> authenticateAppLock();
 }
 
 class MethodChannelDownloadEngineGateway implements DownloadEngineGateway {
@@ -214,5 +231,55 @@ class MethodChannelDownloadEngineGateway implements DownloadEngineGateway {
       {'saveDirUri': saveDirUri},
     );
     return ok ?? false;
+  }
+
+  @override
+  Future<Set<String>> findMissingFiles(List<String> outputPaths) async {
+    if (outputPaths.isEmpty) return const <String>{};
+    try {
+      final raw = await _methodChannel.invokeMapMethod<String, dynamic>(
+        'checkFilesExist',
+        {'paths': outputPaths},
+      );
+      if (raw == null) return const <String>{};
+      return {
+        for (final entry in raw.entries)
+          if (entry.value != true) entry.key,
+      };
+    } on MissingPluginException {
+      // 桌面/测试宿主没有原生实现：视为全部存在，避免误标丢失。
+      return const <String>{};
+    }
+  }
+
+  @override
+  Future<int> getBrowserCacheBytes() async {
+    try {
+      final raw = await _methodChannel.invokeMethod<num>('getBrowserCacheSize');
+      return (raw ?? 0).toInt();
+    } on MissingPluginException {
+      return 0;
+    }
+  }
+
+  @override
+  Future<String> getAppLockCapability() async {
+    try {
+      final raw =
+          await _methodChannel.invokeMethod<String>('getAppLockCapability');
+      return raw ?? 'NONE';
+    } on MissingPluginException {
+      return 'NONE';
+    }
+  }
+
+  @override
+  Future<bool> authenticateAppLock() async {
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('authenticateAppLock');
+      return ok ?? false;
+    } on MissingPluginException {
+      return false;
+    }
   }
 }

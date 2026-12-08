@@ -9,10 +9,12 @@ import 'package:litedl/features/browser/browser_constants.dart';
 import 'package:litedl/features/browser/browser_empty_state.dart';
 import 'package:litedl/features/browser/browser_history_sheet.dart';
 import 'package:litedl/features/browser/browser_lifecycle_guard.dart';
+import 'package:litedl/features/browser/browser_load_handlers.dart';
 import 'package:litedl/features/browser/browser_navigation_gate.dart';
 import 'package:litedl/features/browser/browser_pull_refresh.dart';
 import 'package:litedl/features/browser/browser_top_bar.dart';
 import 'package:litedl/features/browser/browser_web_settings.dart';
+import 'package:litedl/features/browser/cross_domain_block_sheet.dart';
 import 'package:litedl/features/browser/cross_domain_guard.dart';
 import 'package:litedl/features/browser/sniff_capture_bridge.dart';
 import 'package:litedl/features/browser/sniff_controller.dart';
@@ -26,13 +28,9 @@ import 'package:litedl/features/browser/webview_unavailable.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 
-/// 内置轻量浏览器 + 双层无侵入嗅探。
-///
-/// - 原生拦截：`shouldInterceptRequest` 旁路记录 `.m3u8/.mp4/.mkv` 请求，采集 Referer；
-/// - 第二道 `DOCUMENT_START` JS Hook：抓 fetch / XHR / <video>（见 [SniffJsHook]）；
-/// - 顶栏后退/前进/网址栏/刷新、UA 手机版-桌面版切换（切换后自动重载）、嗅探计数入口；
-/// - 网页跟随 App 亮/暗主题（算法暗化 + WebView 底色同步）；
-/// - 嗅探列表、过滤、预览、下载复用 [SniffDrawerPanel] / [showCreateTaskSheet]。
+/// 内置轻量浏览器 + 双层无侵入嗅探：原生 `shouldInterceptRequest` 旁路记录媒体请求，
+/// `DOCUMENT_START` JS Hook 抓 fetch/XHR/<video>（见 [SniffJsHook]）；顶栏负责导航、
+/// UA 切换与嗅探入口，网页跟随 App 亮/暗主题，嗅探列表/过滤/预览/下载复用现有组件。
 class BrowserPage extends StatefulWidget {
   const BrowserPage({
     super.key,
@@ -58,6 +56,7 @@ class _BrowserPageState extends State<BrowserPage> {
   late final SniffHeaderAugmenter _headers;
   late final CrossDomainGuard _crossGuard;
   late final BrowserNavigationGate _navGate;
+  late final BrowserLoadHandlers _load;
   late final BrowserLifecycleGuard _lifecycle;
 
   /// 浏览记录与设置页共用 [DownloadsController] 里同一份日志；页面生命周期收口在 session。
@@ -70,11 +69,9 @@ class _BrowserPageState extends State<BrowserPage> {
   String _currentUrl = kBrowserBlankUrl;
   String? _pendingUrl;
   int _epoch = 0;
-  int _loadSeq = 0;
   bool _webMounted = false;
   bool _drawerOpen = false;
   bool _desktopUaEnabled = false;
-  bool _loading = false;
   bool _canGoBack = false;
   bool _canGoForward = false;
   bool? _lastDark;
@@ -100,7 +97,24 @@ class _BrowserPageState extends State<BrowserPage> {
       confirmEnabled: () => widget.controller.confirmCrossSiteNavigation,
       context: () => context,
       onLog: (message) => _debugLog.add(SniffDebugKind.system, message),
+      onBlockDomain: (keyword) => blockDomainKeyword(context, widget.controller, keyword),
     );
+    _load = BrowserLoadHandlers(
+      navGate: _navGate,
+      currentUrl: () => _currentUrl,
+      ignoreBlank: _ignoreBlank,
+      isMounted: () => mounted,
+      onMainFrameStart: (target) {
+        setState(() => _currentUrl = target);
+        _syncUrlBar(target);
+      },
+      refreshHistory: _refreshHistory,
+      stopLoading: () => _web?.stopLoading() ?? Future<void>.value(),
+      onRendererGone: _recreateWebView,
+      onMainFrameStarted: _session.onMainFrameStarted,
+      onTitleResolved: _session.onTitleResolved,
+      log: _bridge.recordSystem,
+    )..loading.addListener(_onLoadingChanged);
     _lifecycle = BrowserLifecycleGuard(
       isTabActive: () => widget.isActive,
       control: () => _web == null ? null : InAppWebViewControl(_web!),
@@ -139,11 +153,17 @@ class _BrowserPageState extends State<BrowserPage> {
   void dispose() {
     _lifecycle.detach();
     _pullRefresh?.dispose();
+    _load.loading.removeListener(_onLoadingChanged);
+    _load.dispose();
     _sniff.dispose();
     _debugLog.dispose();
     _urlController.dispose();
     _urlFocus.dispose();
     super.dispose();
+  }
+
+  void _onLoadingChanged() {
+    if (!_load.loading.value) _pullRefresh?.endRefreshing();
   }
 
   /// 地址栏只在用户未编辑时跟随页面，避免覆盖正在输入的内容。
@@ -153,7 +173,7 @@ class _BrowserPageState extends State<BrowserPage> {
     if (_urlController.text == text) return;
     setState(() => _urlController.text = text);
   }
-  bool _ignoreBlank(WebUri? url) => shouldIgnoreBlankNavigation(url: url?.toString(), pendingUrl: _pendingUrl, currentUrl: _currentUrl, loading: _loading);
+  bool _ignoreBlank(WebUri? url) => shouldIgnoreBlankNavigation(url: url?.toString(), pendingUrl: _pendingUrl, currentUrl: _currentUrl, loading: _load.loading.value);
 
   // ------------------------------------------------------------ 动作
 
@@ -190,9 +210,9 @@ class _BrowserPageState extends State<BrowserPage> {
     setState(() {
       if (_urlController.text != url) _urlController.text = url;
       _currentUrl = url;
-      _loading = InAppWebViewPlatform.instance != null;
       if (web == null) { _webMounted = true; _pendingUrl = url; }
     });
+    _load.markLoading(InAppWebViewPlatform.instance != null);
     if (web != null) await web.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
   }
 
@@ -206,23 +226,31 @@ class _BrowserPageState extends State<BrowserPage> {
   /// 一键清空地址栏，并把焦点交回输入框方便直接重输。
   void _clearUrl() { _urlController.clear(); _urlFocus.requestFocus(); }
 
-  void _finishLoading() {
-    _loadSeq++;
-    _pullRefresh?.endRefreshing();
-    if (mounted && _loading) setState(() => _loading = false);
+  /// 刷新键：加载中先「停止」，避免用户只能狂点页面来打断卡住的加载。
+  Future<void> _onReloadPressed() async {
+    if (await _load.stopIfLoading()) return;
+    await _web?.reload();
+  }
+
+  /// 渲染进程被杀后重建容器：WebView 实例已不可用，只能换新实例重进当前页。
+  void _recreateWebView() {
+    final url = _currentUrl;
+    final hasUrl = url.isNotEmpty && url != kBrowserBlankUrl;
+    setState(() {
+      _epoch++; _web = null; _webMounted = hasUrl; _pendingUrl = hasUrl ? url : null;
+    });
+    if (hasUrl) _load.markLoading(true);
   }
 
   /// 关闭当前页面：卸载 WebView 实例（释放内存并停止加载、历史栈归零），回到空态引导。
   void _closePage() {
     _lifecycle.reset();
     _session.onPageClosed();
-    _loadSeq++;
-    _pullRefresh?.endRefreshing();
+    _load.finish();
     _urlController.clear();
     setState(() {
       _epoch++; _web = null; _webMounted = false; _pendingUrl = null;
-      _currentUrl = kBrowserBlankUrl; _desktopUaEnabled = false;
-      _loading = _canGoBack = _canGoForward = false;
+      _currentUrl = kBrowserBlankUrl; _desktopUaEnabled = false; _canGoBack = _canGoForward = false;
     });
   }
 
@@ -247,9 +275,7 @@ class _BrowserPageState extends State<BrowserPage> {
           ? web.loadUrl(urlRequest: URLRequest(url: WebUri(target)))
           : web.reload());
       _debugLog.add(SniffDebugKind.system, next ? '切换桌面版 UA 并重载' : '切换手机版 UA 并重载');
-    } catch (e) {
-      _debugLog.add(SniffDebugKind.system, 'UA 切换失败', '$e');
-    }
+    } catch (e) { _debugLog.add(SniffDebugKind.system, 'UA 切换失败', '$e'); }
   }
 
   /// 让网页跟随 App 亮/暗主题；渐进式方案见 [applyBrowserDarkSettings]。
@@ -261,11 +287,8 @@ class _BrowserPageState extends State<BrowserPage> {
       if (settings == null) return;
       applyBrowserDarkSettings(settings, isDark);
       await web.setSettings(settings: settings);
-      if (!mounted) return;
-      await web.reload();
-    } catch (e) {
-      _debugLog.add(SniffDebugKind.system, '同步 WebView 暗色失败', '$e');
-    }
+      if (mounted) await web.reload();
+    } catch (e) { _debugLog.add(SniffDebugKind.system, '同步 WebView 暗色失败', '$e'); }
   }
 
   Future<void> _onPullRefresh() async {
@@ -278,13 +301,10 @@ class _BrowserPageState extends State<BrowserPage> {
         builder: (_) => SniffDebugPage(
           log: _debugLog, sniff: _sniff, web: _web, currentUrl: _currentUrl,
           uaLabel: _desktopUaEnabled ? '桌面版' : '手机版',
-          uaValue: _desktopUaEnabled ? kDesktopUserAgent : kMobileUserAgent,
-        ),
-      ));
+          uaValue: _desktopUaEnabled ? kDesktopUserAgent : kMobileUserAgent)));
 
   Future<void> _openDrawer() async {
-    _drawerOpen = true;
-    unawaited(_lifecycle.sync());
+    _drawerOpen = true; unawaited(_lifecycle.sync());
     try { await showSniffDrawer(context, sniff: _sniff, downloads: widget.controller); }
     finally { _drawerOpen = false; if (mounted) unawaited(_lifecycle.sync()); }
   }
@@ -304,11 +324,15 @@ class _BrowserPageState extends State<BrowserPage> {
           onClosePage: _closePage, onToggleUa: _toggleUa,
           onBack: () => _stepHistory((w) => w.goBack()),
           onForward: () => _stepHistory((w) => w.goForward()),
-          onReload: () => _web?.reload(), onOpenDebug: _openDebug,
+          onReload: _onReloadPressed, onOpenDebug: _openDebug,
           onOpenHistory: _openHistory, onOpenDrawer: _openDrawer,
         ),
-        if (_loading)
-          LinearProgressIndicator(minHeight: 2, color: colors.accent, backgroundColor: colors.bgSecondary),
+        ListenableBuilder(
+          listenable: _load.loading,
+          builder: (_, _) => _load.loading.value
+              ? LinearProgressIndicator(minHeight: 2, color: colors.accent, backgroundColor: colors.bgSecondary)
+              : const SizedBox.shrink(),
+        ),
         Expanded(child: ColoredBox(color: colors.bgCanvas, child: _buildWebView())),
       ]),
     );
@@ -344,39 +368,15 @@ class _BrowserPageState extends State<BrowserPage> {
         if (pending != null) await controller.loadUrl(urlRequest: URLRequest(url: WebUri(pending)));
         unawaited(_lifecycle.sync());
       },
-      onLoadStart: (controller, url) async {
-        if (_ignoreBlank(url)) return;
-        final target = url?.toString() ?? kBrowserBlankUrl;
-        final seq = ++_loadSeq;
-        // JS 跳转 / meta refresh / 302 不经过 `shouldOverrideUrlLoading`，这里兜底确认；
-        // 用户拒绝时页面已回退，不能再更新地址栏与历史，也不得把已结束的进度条重新置为加载中。
-        if (!await _navGate.onDocumentStart(target, controller)) {
-          _finishLoading();
-          return;
-        }
-        if (!mounted) return;
-        setState(() {
-          if (seq == _loadSeq) _loading = true;
-          _currentUrl = target;
-        });
-        _syncUrlBar(target);
-        _bridge.recordSystem('开始加载 ${SniffCaptureBridge.shortenUrl(_currentUrl)}');
-        _session.onMainFrameStarted(target); // 新页面/刷新即清空上一页候选
+      onLoadStart: _load.onLoadStart,
+      onLoadStop: (controller, url) => _load.onLoadStop(controller, url, controller.getTitle),
+      onProgressChanged: (_, progress) => _load.onProgressChanged(progress),
+      onReceivedError: (_, request, _) {
+        if (request.isForMainFrame != false) _load.finish();
       },
-      onLoadStop: (controller, url) async {
-        if (_ignoreBlank(url)) return;
-        _finishLoading();
-        if (!mounted) return;
-        _bridge.recordSystem('加载完成'); _refreshHistory(controller);
-        // 标题晚于 onLoadStart 才拿到，回填到访问历史与已捕获条目。
-        _session.onTitleResolved(url?.toString() ?? _currentUrl, await controller.getTitle());
-      },
-      onProgressChanged: (controller, progress) {
-        if (progress >= 100) _finishLoading();
-      },
-      onReceivedError: (controller, request, error) {
-        if (request.isForMainFrame != false) _finishLoading();
-      },
+      // 渲染进程被杀/无响应时容器会永久冻结，必须回收重建（见 BrowserLoadHandlers）。
+      onRenderProcessGone: (_, detail) => _load.onRenderProcessGone(detail),
+      onRenderProcessUnresponsive: (_, _) async => _load.onRenderProcessUnresponsive(),
       onCreateWindow: (controller, action) => _navGate.onCreateWindow(action, controller),
       onConsoleMessage: (controller, message) => _capture.onConsole(message),
       // 页面内跳转（链接/SPA 路由/hash）不触发 onLoadStart，这里同步地址栏。

@@ -76,6 +76,24 @@ class _SettingsPageState extends State<SettingsPage>
     }
   }
 
+  Future<void> _toggleAppLock(BuildContext context, bool value) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await widget.controller.setAppLockEnabled(value);
+    if (!mounted) return;
+    switch (result) {
+      case AppLockToggleResult.updated:
+        messenger.showSnackBar(
+          SnackBar(content: Text(value ? '应用锁已开启' : '应用锁已关闭')),
+        );
+      case AppLockToggleResult.cancelled:
+        break;
+      case AppLockToggleResult.unavailable:
+        messenger.showSnackBar(
+          const SnackBar(content: Text('设备未设置锁屏或指纹，无法开启应用锁')),
+        );
+    }
+  }
+
   double? _sectionTopOffset(SettingsSectionId id) {
     final sectionCtx = _sectionKeys[id]?.currentContext;
     final viewportCtx = _viewportKey.currentContext;
@@ -205,6 +223,7 @@ class _SettingsPageState extends State<SettingsPage>
                             ctrl.confirmCrossSiteNavigation,
                         onConfirmChanged: ctrl.setConfirmCrossSiteNavigation,
                         historyCount: ctrl.browserHistory.length,
+                        loadCacheBytes: ctrl.getBrowserCacheBytes,
                         onClearBrowserData: () async {
                           await clearBrowserCache();
                           await ctrl.clearBrowserHistory();
@@ -234,6 +253,9 @@ class _SettingsPageState extends State<SettingsPage>
                         systemStatus: ctrl.systemStatus,
                         onOpenBatterySettings: () =>
                             _openBatterySettings(context),
+                        appLockEnabled: ctrl.appLockEnabled,
+                        onAppLockChanged: (value) =>
+                            _toggleAppLock(context, value),
                       ),
                     ),
                   ],

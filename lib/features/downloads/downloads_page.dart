@@ -1,14 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/downloads/downloads_empty_state.dart';
 import 'package:litedl/features/downloads/failure_detail_sheet.dart';
 import 'package:litedl/features/downloads/task_action_sheet.dart';
+import 'package:litedl/features/downloads/task_row.dart';
 import 'package:litedl/features/downloads/task_sheet.dart';
 
 import 'package:litedl/features/player/video_player_page.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
-import 'package:litedl/shared/utils/formatters.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
 import 'package:litedl/shared/widgets/segmented_control.dart';
 
@@ -26,8 +28,29 @@ class DownloadsPage extends StatefulWidget {
   State<DownloadsPage> createState() => _DownloadsPageState();
 }
 
-class _DownloadsPageState extends State<DownloadsPage> {
+class _DownloadsPageState extends State<DownloadsPage>
+    with WidgetsBindingObserver {
   _DownloadFilter _filter = _DownloadFilter.active;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 用户可能在文件管理器里删除了已完成文件，回到前台时重新核对。
+    if (state == AppLifecycleState.resumed) {
+      unawaited(widget.controller.refreshMissingFiles());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +107,12 @@ class _DownloadsPageState extends State<DownloadsPage> {
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
               child: SegmentedControl<_DownloadFilter>(
                 value: _filter,
-                onChanged: (next) => setState(() => _filter = next),
+                onChanged: (next) {
+                  setState(() => _filter = next);
+                  if (next == _DownloadFilter.completed) {
+                    unawaited(widget.controller.refreshMissingFiles());
+                  }
+                },
                 options: [
                   SegmentOption(
                     value: _DownloadFilter.active,
@@ -130,10 +158,11 @@ class _DownloadsPageState extends State<DownloadsPage> {
             color: colors.bgSurface,
             border: Border(bottom: BorderSide(color: colors.borderHairline)),
           ),
-          child: _TaskRow(
+          child: TaskRow(
             task: task,
             index: index,
             showDragHandle: showDragHandle,
+            outputMissing: widget.controller.isOutputMissing(task.outputPath),
             onPrimaryAction: () => _handlePrimaryAction(context, task),
             onMoreAction: () => showTaskActionSheet(context, widget.controller, task),
             onShowFailureDetail: () => showFailureDetailSheet(
@@ -173,10 +202,11 @@ class _DownloadsPageState extends State<DownloadsPage> {
         final task = completed[index];
         return Container(
           color: colors.bgSurface,
-          child: _TaskRow(
+          child: TaskRow(
             task: task,
             index: index,
             showDragHandle: false,
+            outputMissing: widget.controller.isOutputMissing(task.outputPath),
             onPrimaryAction: () => _handlePrimaryAction(context, task),
             onMoreAction: () => showTaskActionSheet(context, widget.controller, task),
             onShowFailureDetail: () => showFailureDetailSheet(
@@ -204,6 +234,17 @@ class _DownloadsPageState extends State<DownloadsPage> {
         break;
       case TaskStatus.completed:
         final path = task.outputPath;
+        if (path != null &&
+            path.isNotEmpty &&
+            widget.controller.isOutputMissing(path)) {
+          await showCreateTaskSheet(
+            context,
+            widget.controller,
+            initialUrl: task.selectedVariantUrl,
+            initialHeaders: task.headers,
+          );
+          return;
+        }
         if (path != null && path.isNotEmpty) {
           await Navigator.of(context).push(
             MaterialPageRoute<void>(
@@ -219,174 +260,3 @@ class _DownloadsPageState extends State<DownloadsPage> {
   }
 
 }
-
-class _TaskRow extends StatelessWidget {
-  const _TaskRow({
-    required this.task,
-    required this.index,
-    required this.showDragHandle,
-    required this.onPrimaryAction,
-    required this.onMoreAction,
-    required this.onShowFailureDetail,
-  });
-
-  final DownloadTask task;
-  final int index;
-  final bool showDragHandle;
-  final VoidCallback onPrimaryAction;
-  final VoidCallback onMoreAction;
-  final VoidCallback onShowFailureDetail;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final metaParts = <String>[
-      task.sourceType.displayLabel,
-      if (task.qualityLabel.isNotEmpty) task.qualityLabel,
-      if (task.codecLabel.isNotEmpty && task.codecLabel != 'UNKNOWN') task.codecLabel,
-      task.targetFormat.wire,
-      if (task.status == TaskStatus.completed && task.totalBytes > 0) formatBytes(task.totalBytes),
-    ];
-
-    final pct = (task.progress * 100).round().clamp(0, 100);
-    final statusLeft = switch (task.status) {
-      TaskStatus.downloading => '$pct% · ${formatSpeed(task.speedBytesPerSec)}',
-      TaskStatus.queued => '排队中 · $pct%',
-      TaskStatus.paused => '已暂停 · $pct%',
-      TaskStatus.merging => '正在无损导出...',
-      TaskStatus.failed => task.errorMsg ?? '下载失败',
-      TaskStatus.completed => '已完成',
-    };
-
-    final statusColor = switch (task.status) {
-      TaskStatus.downloading || TaskStatus.merging => colors.statusDownloading,
-      TaskStatus.paused => colors.statusPaused,
-      TaskStatus.failed => colors.statusError,
-      TaskStatus.completed => colors.statusCompleted,
-      TaskStatus.queued => colors.textMuted,
-    };
-
-    final sizeRight = task.totalBytes > 0
-        ? '${formatBytes(task.downloadedBytes)} / ${formatBytes(task.totalBytes)}'
-        : (task.totalUnits > 0 ? '${task.completedUnits} / ${task.totalUnits} 分片' : '');
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              if (showDragHandle)
-                ReorderableDragStartListener(
-                  index: index,
-                  child: Container(
-                    width: 32,
-                    height: 44,
-                    alignment: Alignment.centerLeft,
-                    child: AppIcon(AppIconKind.dragHandle, size: 18, color: colors.textMuted),
-                  ),
-                ),
-              Expanded(
-                child: Text(
-                  task.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.bodyMedium.copyWith(color: colors.textPrimary),
-                ),
-              ),
-              const SizedBox(width: 8),
-              _buildPrimaryButton(colors),
-              const SizedBox(width: 8),
-              IconButton(
-                key: Key('more_${task.id}'),
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                onPressed: onMoreAction,
-                tooltip: '更多操作',
-                icon: AppIcon(AppIconKind.more, size: 20, color: colors.textMuted),
-              ),
-            ],
-          ),
-          Padding(
-            padding: EdgeInsets.only(left: showDragHandle ? 32 : 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  metaParts.join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.tabular(
-                    AppTypography.meta.copyWith(color: colors.textMuted),
-                  ),
-                ),
-                if (task.status.isActiveTab) ...[
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
-                      value: task.status == TaskStatus.merging ? null : task.progress,
-                      minHeight: 3,
-                      backgroundColor: colors.bgSecondary,
-                      valueColor: AlwaysStoppedAnimation<Color>(statusColor),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: task.status == TaskStatus.failed
-                            ? FailureReasonLine(
-                                message: statusLeft,
-                                onTap: onShowFailureDetail,
-                              )
-                            : Text(
-                                statusLeft,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTypography.tabular(
-                                  AppTypography.meta.copyWith(color: colors.textMuted),
-                                ),
-                              ),
-                      ),
-                      if (sizeRight.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        Text(
-                          sizeRight,
-                          style: AppTypography.tabular(
-                            AppTypography.meta.copyWith(color: colors.textMuted),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPrimaryButton(AppColors colors) {
-    final (icon, color, tooltip) = switch (task.status) {
-      TaskStatus.downloading => (AppIconKind.pause, colors.accent, '暂停'),
-      TaskStatus.queued => (AppIconKind.play, colors.accent, '置顶优先下载'),
-      TaskStatus.paused => (AppIconKind.play, colors.textPrimary, '继续'),
-      TaskStatus.failed => (AppIconKind.retry, colors.statusError, '重试'),
-      TaskStatus.merging => (AppIconKind.pause, colors.textMuted, '导出中'),
-      TaskStatus.completed => (AppIconKind.play, colors.statusCompleted, '播放'),
-    };
-
-    return IconButton(
-      key: Key('primary_${task.id}'),
-      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-      onPressed: task.status == TaskStatus.merging ? null : onPrimaryAction,
-      tooltip: tooltip,
-      icon: AppIcon(icon, size: 20, color: color),
-    );
-  }
-}
-

@@ -4,9 +4,10 @@ import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/features/settings/settings_group.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
+import 'package:litedl/shared/widgets/app_toggle.dart';
 import 'package:litedl/shared/widgets/segmented_control.dart';
 
-/// 设置页「系统」板块：界面外观主题、常驻进度通知权限与忽略系统电池优化。
+/// 设置页「系统」板块：界面外观主题、常驻进度通知权限、忽略系统电池优化与应用锁。
 class SystemSettingsSection extends StatelessWidget {
   const SystemSettingsSection({
     super.key,
@@ -14,12 +15,16 @@ class SystemSettingsSection extends StatelessWidget {
     required this.onThemeModeChanged,
     required this.systemStatus,
     required this.onOpenBatterySettings,
+    required this.appLockEnabled,
+    required this.onAppLockChanged,
   });
 
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
   final SystemStatus systemStatus;
   final VoidCallback onOpenBatterySettings;
+  final bool appLockEnabled;
+  final Future<void> Function(bool enabled) onAppLockChanged;
 
   String get _themeSummary => switch (themeMode) {
         ThemeMode.system => '跟随系统',
@@ -44,6 +49,10 @@ class SystemSettingsSection extends StatelessWidget {
         _BatteryOptimizationRow(
           ignored: systemStatus.batteryOptimizationIgnored,
           onTap: onOpenBatterySettings,
+        ),
+        _AppLockRow(
+          enabled: appLockEnabled,
+          onChanged: onAppLockChanged,
         ),
       ],
     );
@@ -121,6 +130,50 @@ class _NotificationStatusRow extends StatelessWidget {
             style: AppTypography.metaSemiBold.copyWith(
               color: granted ? colors.statusCompleted : colors.statusPaused,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AppLockRow extends StatelessWidget {
+  const _AppLockRow({
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final bool enabled;
+  final Future<void> Function(bool enabled) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '应用锁',
+                  style: AppTypography.bodyMedium
+                      .copyWith(color: colors.textPrimary),
+                ),
+                Text(
+                  '打开应用或返回前台时验证指纹 / 锁屏密码',
+                  style: AppTypography.meta.copyWith(color: colors.textMuted),
+                ),
+              ],
+            ),
+          ),
+          AppToggle(
+            value: enabled,
+            semanticLabel: '应用锁',
+            onChanged: (next) => onChanged(next),
           ),
         ],
       ),

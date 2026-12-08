@@ -10,11 +10,12 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.litedl.app.engine.DownloadEngine
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,7 +23,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val METHOD_CHANNEL = "com.litedl.app/engine"
         private const val EVENT_CHANNEL = "com.litedl.app/engine/events"
@@ -33,11 +34,12 @@ class MainActivity : FlutterActivity() {
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var eventListener: ((List<Map<String, Any?>>) -> Unit)? = null
     private var pendingSaveDirResult: MethodChannel.Result? = null
+    private val appLockHelper by lazy { AppLockHelper(this) }
 
     /**
      * SAF 目录选择：允许用户选择自定义保存目录并持久化授权。
-     * FlutterActivity 基类为 android.app.Activity，不具备 ComponentActivity 的
-     * registerForActivityResult，故沿用经典 startActivityForResult 回调。
+     * 应用锁接入后基类改为 FlutterFragmentActivity，此处仍沿用
+     * startActivityForResult 以保持既有目录选择逻辑不变。
      */
     /**
      * 已保存的目录树 URI 是否仍有持久化写权限。
@@ -128,8 +130,26 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         eventListener?.let { DownloadEngine.getInstance(applicationContext).unregisterListener(it) }
         eventListener = null
+        // 页面销毁时结束未完成的验证回调，避免 Dart Future 永久挂起。
+        appLockHelper.settle(false)
         mainScope.cancel()
         super.onDestroy()
+    }
+
+    /** 内置浏览器网页缓存大小（WebView HTTP/资源缓存），不含下载临时分片。 */
+    private fun webViewCacheBytes(): Long {
+        val dataRoot = filesDir.parentFile
+        val candidates = listOfNotNull(
+            File(cacheDir, "WebView"),
+            dataRoot?.let { File(it, "app_webview/Default/HTTP Cache") },
+            dataRoot?.let { File(it, "app_webview/Default/Code Cache") }
+        )
+        return candidates.sumOf { dirSize(it) }
+    }
+
+    private fun dirSize(dir: File): Long {
+        if (!dir.exists()) return 0L
+        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
     }
 
     private fun openBatteryOptimizationSettingsFromActivity() {
@@ -175,6 +195,11 @@ class MainActivity : FlutterActivity() {
                 }
                 pendingSaveDirResult = result
                 launchSaveDirectoryPicker()
+                return@launch
+            }
+            if (call.method == "authenticateAppLock") {
+                // 系统验证弹层为异步 UI，需在设置 pending 后直接返回。
+                appLockHelper.authenticate(result)
                 return@launch
             }
             if (call.method == "openBatteryOptimizationSettings") {
@@ -282,6 +307,12 @@ class MainActivity : FlutterActivity() {
                             engine.shareFile(path)
                             null
                         }
+                        "checkFilesExist" -> {
+                            val paths = call.argument<List<String>>("paths").orEmpty()
+                            paths.associateWith { pathExists(it) }
+                        }
+                        "getBrowserCacheSize" -> webViewCacheBytes()
+                        "getAppLockCapability" -> appLockHelper.capability()
                         else -> throw NotImplementedError("Unsupported method: ${call.method}")
                     }
                 }
@@ -292,6 +323,23 @@ class MainActivity : FlutterActivity() {
                 result.error("ENGINE_ERROR", e.message ?: "操作失败", null)
             }
         }
+    }
+
+    /**
+     * 已完成任务的输出文件是否仍存在。
+     * content:// 走 ContentResolver 查询计数（MediaStore / SAF 文档），普通路径用 File.isFile。
+     * 查询异常按不存在处理，交给上层标记「文件已丢失」。
+     */
+    private fun pathExists(path: String): Boolean {
+        if (path.isEmpty()) return false
+        return runCatching {
+            if (path.startsWith("content://")) {
+                contentResolver.query(Uri.parse(path), null, null, null, null)
+                    ?.use { it.count > 0 } ?: false
+            } else {
+                File(path).isFile
+            }
+        }.getOrDefault(false)
     }
 
     private fun extractHeaders(raw: Map<*, *>?): Map<String, String> {

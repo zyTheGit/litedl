@@ -74,6 +74,7 @@ void main() {
         home: Scaffold(
           body: StorageMaintenanceSection(
             historyCount: 2,
+            loadCacheBytes: () async => 0,
             onClear: () async => clearCalls++,
             onClearCookies: () async => cookieCalls++,
           ),

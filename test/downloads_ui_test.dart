@@ -194,6 +194,31 @@ class FakeDownloadEngineGateway implements DownloadEngineGateway {
 
   @override
   Future<bool> hasSaveDirAccess(String saveDirUri) async => true;
+
+  /// 配置为「已不存在」的输出路径，供文件丢失标记用例使用。
+  Set<String> missingOutputPaths = {};
+
+  @override
+  Future<Set<String>> findMissingFiles(List<String> outputPaths) async =>
+      outputPaths.where(missingOutputPaths.contains).toSet();
+
+  /// 应用锁能力与验证结果，供锁门禁/设置开关用例配置。
+  String appLockCapability = 'BIOMETRIC';
+  bool authResult = false;
+  int authCalls = 0;
+  int browserCacheBytes = 0;
+
+  @override
+  Future<int> getBrowserCacheBytes() async => browserCacheBytes;
+
+  @override
+  Future<String> getAppLockCapability() async => appLockCapability;
+
+  @override
+  Future<bool> authenticateAppLock() async {
+    authCalls++;
+    return authResult;
+  }
 }
 
 void main() {

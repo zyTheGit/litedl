@@ -7,29 +7,40 @@ void main() {
   Widget wrap({
     required int historyCount,
     required Future<void> Function() onClear,
+    Future<int> Function()? loadCacheBytes,
   }) {
     return MaterialApp(
       theme: buildAppTheme(Brightness.light),
       home: Scaffold(
         body: StorageMaintenanceSection(
           historyCount: historyCount,
+          loadCacheBytes: loadCacheBytes ?? () async => 0,
           onClear: onClear,
         ),
       ),
     );
   }
 
-  testWidgets('副标题展示浏览记录条数', (tester) async {
-    await tester.pumpWidget(wrap(historyCount: 12, onClear: () async {}));
-    expect(find.text('网页缓存 · 浏览记录 12 条'), findsOneWidget);
+  testWidgets('副标题展示浏览记录条数与网页缓存占用', (tester) async {
+    await tester.pumpWidget(wrap(
+      historyCount: 12,
+      onClear: () async {},
+      loadCacheBytes: () async => 5 * 1024 * 1024,
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('网页缓存 5.0 MB · 浏览记录 12 条'), findsOneWidget);
   });
 
-  testWidgets('确认后执行清理并提示成功', (tester) async {
+  testWidgets('确认后执行清理、刷新缓存占用并提示成功', (tester) async {
     var cleared = 0;
+    var loadCalls = 0;
     await tester.pumpWidget(wrap(
       historyCount: 3,
+      loadCacheBytes: () async => loadCalls++ == 0 ? 2048 : 0,
       onClear: () async => cleared++,
     ));
+    await tester.pumpAndSettle();
+    expect(find.text('网页缓存 2 KB · 浏览记录 3 条'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('clearBrowserDataBtn')));
     await tester.pumpAndSettle();
@@ -40,6 +51,7 @@ void main() {
 
     expect(cleared, 1);
     expect(find.text('已清除网页缓存与浏览记录'), findsOneWidget);
+    expect(find.text('网页缓存 0 B · 浏览记录 3 条'), findsOneWidget);
   });
 
   testWidgets('取消不执行清理', (tester) async {
@@ -48,6 +60,7 @@ void main() {
       historyCount: 3,
       onClear: () async => cleared++,
     ));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('clearBrowserDataBtn')));
     await tester.pumpAndSettle();
@@ -63,6 +76,7 @@ void main() {
       historyCount: 0,
       onClear: () async => throw StateError('no platform'),
     ));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('clearBrowserDataBtn')));
     await tester.pumpAndSettle();

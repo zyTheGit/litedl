@@ -123,6 +123,19 @@ class _MemGateway implements DownloadEngineGateway {
 
   @override
   Future<String?> pickSaveDirectory() async => null;
+
+  @override
+  Future<Set<String>> findMissingFiles(List<String> outputPaths) async =>
+      const <String>{};
+
+  @override
+  Future<int> getBrowserCacheBytes() async => 0;
+
+  @override
+  Future<String> getAppLockCapability() async => 'NONE';
+
+  @override
+  Future<bool> authenticateAppLock() async => false;
 }
 
 class _FakeWebControl implements BrowserWebViewControl {
