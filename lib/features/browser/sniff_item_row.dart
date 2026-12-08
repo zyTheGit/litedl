@@ -129,7 +129,7 @@ class SniffItemRow extends StatelessWidget {
             onPressed: onPreview,
             style: OutlinedButton.styleFrom(
               foregroundColor: colors.textPrimary,
-              side: const BorderSide(color: Color(0x33808080)),
+              side: BorderSide(color: colors.borderHairline),
               padding: EdgeInsets.zero,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),

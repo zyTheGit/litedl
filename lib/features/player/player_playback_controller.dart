@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:litedl/core/models/download_models.dart';
+import 'package:litedl/features/player/playback_position_store.dart';
 import 'package:litedl/features/player/player_device_controls.dart';
 import 'package:litedl/features/player/preview_player.dart';
 import 'package:litedl/features/player/quality_selector.dart';
+import 'package:litedl/shared/utils/formatters.dart';
 
 /// 播放会话：持有 [PreviewPlayer] 生命周期，负责换源续播、屏幕常亮与画质自适应。
 ///
@@ -21,7 +23,11 @@ class PlayerPlaybackController extends ChangeNotifier {
     this._variantLoader,
     this.stallWindow = const Duration(seconds: 10),
     this.stallThreshold = 3,
-  }) : _target = target {
+  })  : _target = target,
+        _initialSourceKey = switch (target) {
+          NetworkTarget(:final url) => url,
+          LocalTarget(:final path) => path,
+        } {
     _player = _create(target);
     _player.state.addListener(_handleState);
   }  final PreviewPlayerBuilder _builder;
@@ -45,6 +51,12 @@ class PlayerPlaybackController extends ChangeNotifier {
   QualitySelector? _quality;
   bool _qualityLoading = false;
   String? _hint;
+  double _normalSpeed = 1.0;
+  bool _longPressBoosting = false;
+  PlaybackPositionStore? _positionStore;
+  final String _initialSourceKey;
+
+  String get _sourceKey => _initialSourceKey;
 
   /// 可跨换源稳定订阅的状态镜像。
   ValueListenable<PreviewPlayerValue> get state => _state;
@@ -57,16 +69,61 @@ class PlayerPlaybackController extends ChangeNotifier {
   bool get qualityLoading => _qualityLoading;
   String? get qualityHint => _hint;
 
-  Widget buildView() => _player.buildView();
+  Widget buildView({
+    BoxFit fit = BoxFit.contain,
+    double? aspectRatioOverride,
+  }) =>
+      _player.buildView(fit: fit, aspectRatioOverride: aspectRatioOverride);
 
   Future<void> play() => _guarded(_player.play);
 
-  Future<void> pause() => _guarded(_player.pause);
+  Future<void> pause() async {
+    _savePositionNow();
+    await _guarded(_player.pause);
+  }
 
   Future<void> seekTo(Duration position) => _guarded(() => _player.seekTo(position));
 
-  Future<void> setSpeed(double speed) =>
-      _guarded(() => _player.setPlaybackSpeed(speed));
+  Future<void> setSpeed(double speed) async {
+    _normalSpeed = speed;
+    await _guarded(() => _player.setPlaybackSpeed(speed));
+  }
+
+  /// 双击控制：播放/暂停切换或相对快进/快退（默认 ±10s）。
+  Future<void> handleDoubleTapZone(int zone) async {
+    final val = _player.state.value;
+    if (!val.initialized) return;
+    if (zone == 0) {
+      if (val.isPlaying) {
+        await pause();
+      } else {
+        await play();
+      }
+      return;
+    }
+    final delta = Duration(seconds: zone < 0 ? -10 : 10);
+    final nextMs = (val.position.inMilliseconds + delta.inMilliseconds)
+        .clamp(0, val.duration.inMilliseconds);
+    await seekTo(Duration(milliseconds: nextMs));
+    _showHint(zone < 0 ? '快退 10 秒' : '快进 10 秒');
+  }
+
+  /// 长按屏幕临时 2.0x 倍速，松手恢复原倍速。
+  Future<void> setLongPressBoost(bool active) async {
+    if (active == _longPressBoosting) return;
+    _longPressBoosting = active;
+    if (active) {
+      _normalSpeed = _player.state.value.playbackSpeed;
+      await _guarded(() => _player.setPlaybackSpeed(2.0));
+      _showHint('2.0x 倍速播放中');
+    } else {
+      await _guarded(() => _player.setPlaybackSpeed(_normalSpeed));
+      if (!_disposed && _hint == '2.0x 倍速播放中') {
+        _hint = null;
+        notifyListeners();
+      }
+    }
+  }
 
   Future<void> _guarded(Future<void> Function() action) async {
     try {
@@ -79,7 +136,36 @@ class PlayerPlaybackController extends ChangeNotifier {
   Future<void> start({Duration? position}) async {
     _startPosition = position;
     await _initialize(position);
+    if (position == null && !_disposed) {
+      unawaited(_restoreSavedPosition());
+    }
     unawaited(_loadQuality());
+  }
+
+  Future<void> _restoreSavedPosition() async {
+    try {
+      _positionStore ??= await PlaybackPositionStore.create();
+      final saved = _positionStore?.load(_sourceKey);
+      if (saved == null || _disposed || !_player.state.value.initialized) {
+        return;
+      }
+      final dur = _player.state.value.duration;
+      if (dur > Duration.zero && saved < dur - const Duration(seconds: 5)) {
+        await seekTo(saved);
+        if (!_disposed) {
+          _showHint('已恢复至 ${formatDuration(saved.inSeconds.toDouble())}');
+        }
+      }
+    } on Object {
+      // 测试宿主未初始化 SharedPreferences 时跳过记忆续播
+    }
+  }
+
+  void _savePositionNow() {
+    final store = _positionStore;
+    final val = _player.state.value;
+    if (store == null || !val.initialized) return;
+    unawaited(store.save(_sourceKey, val.position, val.duration));
   }
 
   Future<void> retry() async {
@@ -239,6 +325,7 @@ class PlayerPlaybackController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _savePositionNow();
     _hintTimer?.cancel();
     _player.state.removeListener(_handleState);
     unawaited(_guarded(_player.dispose));

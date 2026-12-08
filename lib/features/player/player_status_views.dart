@@ -145,3 +145,43 @@ class PlayerErrorView extends StatelessWidget {
     );
   }
 }
+
+/// 锁屏叠层：左右两侧各放置一个解锁按钮，方便单手操作。
+class PlayerLockOverlay extends StatelessWidget {
+  const PlayerLockOverlay({super.key, required this.onUnlock});
+
+  final VoidCallback onUnlock;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        _sideButton(left: 16, key: const Key('playerUnlockLeft')),
+        _sideButton(right: 16, key: const Key('playerUnlockRight')),
+      ],
+    );
+  }
+
+  Widget _sideButton({double? left, double? right, required Key key}) {
+    return Positioned(
+      left: left,
+      right: right,
+      top: 0,
+      bottom: 0,
+      child: Center(
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            color: Color(0x7A000000),
+            shape: BoxShape.circle,
+          ),
+          child: PlayerIconButton(
+            key: key,
+            tooltip: '解锁',
+            onPressed: onUnlock,
+            child: const AppIcon(AppIconKind.unlock, color: Colors.white),
+          ),
+        ),
+      ),
+    );
+  }
+}

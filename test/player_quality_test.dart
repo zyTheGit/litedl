@@ -65,7 +65,8 @@ class _FakePlayer implements PreviewPlayer {
       _state.removeListener(listener);
 
   @override
-  Widget buildView() => const ColoredBox(color: Color(0xFF000000));
+  Widget buildView({BoxFit fit = BoxFit.contain, double? aspectRatioOverride}) =>
+      const ColoredBox(color: Color(0xFF000000));
 
   @override
   Future<void> dispose() async {

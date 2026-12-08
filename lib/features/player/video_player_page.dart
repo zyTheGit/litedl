@@ -6,6 +6,7 @@ import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/player/player_bottom_bar.dart';
 import 'package:litedl/features/player/player_device_controls.dart';
+import 'package:litedl/features/player/player_display_mode.dart';
 import 'package:litedl/features/player/player_playback_controller.dart';
 import 'package:litedl/features/player/player_quality_menu.dart';
 import 'package:litedl/features/player/player_seek_gesture.dart';
@@ -14,7 +15,6 @@ import 'package:litedl/features/player/player_swipe_controller.dart';
 import 'package:litedl/features/player/player_swipe_hud.dart';
 import 'package:litedl/features/player/player_top_bar.dart';
 import 'package:litedl/features/player/preview_player.dart';
-import 'package:litedl/shared/widgets/app_icons.dart';
 
 /// 极简全屏内置播放器（沉浸式纯黑画布）。
 ///
@@ -83,10 +83,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   late final PlayerSwipeController _swipe;
   final PlayerDeviceControls _device = PlayerDeviceControls();
   Timer? _hideTimer;
+  Timer? _lockHideTimer;
   bool _controlsVisible = true;
   bool _rotated = false;
   bool _locked = false;
+  bool _lockIconVisible = false;
   double? _dragPositionMs;
+  PlayerDisplayMode _displayMode = PlayerDisplayMode.contain;
 
   @override
   void initState() {
@@ -166,6 +169,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _lockHideTimer?.cancel();
     _swipe.dispose();
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
@@ -200,12 +204,35 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     setState(() {
       _locked = true;
       _controlsVisible = false;
+      _lockIconVisible = true;
+    });
+    _scheduleLockIconHide();
+  }
+
+  void _scheduleLockIconHide() {
+    _lockHideTimer?.cancel();
+    _lockHideTimer = Timer(const Duration(seconds: 1), () {
+      if (mounted && _locked && _lockIconVisible) {
+        setState(() => _lockIconVisible = false);
+      }
     });
   }
 
+  void _toggleLockIcon() {
+    if (!_locked) return;
+    setState(() => _lockIconVisible = !_lockIconVisible);
+    if (_lockIconVisible) {
+      _scheduleLockIconHide();
+    } else {
+      _lockHideTimer?.cancel();
+    }
+  }
+
   void _unlock() {
+    _lockHideTimer?.cancel();
     setState(() {
       _locked = false;
+      _lockIconVisible = false;
       _controlsVisible = true;
     });
     _scheduleAutoHide();
@@ -300,7 +327,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             duration: value.duration,
             enabled:
                 !_locked && value.initialized && value.duration > Duration.zero,
-            onTap: _locked ? null : _toggleControls,
+            onTap: _locked ? _toggleLockIcon : _toggleControls,
+            onDoubleTapZone: _locked ? null : _controller.handleDoubleTapZone,
+            onLongPressSpeed: _locked ? null : _controller.setLongPressBoost,
             onPreviewMsChanged: (ms) {
               setState(() => _dragPositionMs = ms);
               if (ms != null) {
@@ -321,7 +350,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               fit: StackFit.expand,
               children: [
                 if (value.initialized)
-                  Positioned.fill(child: _controller.buildView())
+                  Positioned.fill(
+                    child: _controller.buildView(
+                      fit: _displayMode.fit,
+                      aspectRatioOverride: _displayMode.aspectRatio,
+                    ),
+                  )
                 else
                   const PlayerLoadingView(),
                 if (value.initialized && !_locked)
@@ -353,22 +387,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                       child: PlayerQualityHint(text: _controller.qualityHint!),
                     ),
                   ),
-                if (_locked)
-                  Positioned(
-                    left: 16,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(
-                      child: PlayerIconButton(
-                        tooltip: '解锁',
-                        onPressed: _unlock,
-                        child: const AppIcon(
-                          AppIconKind.unlock,
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ),
-                  ),
+                if (_locked && _lockIconVisible)
+                  PlayerLockOverlay(onUnlock: _unlock),
                 if (value.hasError)
                   Positioned.fill(
                     child: PlayerErrorView(
@@ -407,6 +427,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
           qualityLabel:
               _controller.hasQualityOptions ? _controller.currentQuality!.label : null,
           onQualitySelected: _openQualityMenu,
+          displayMode: _displayMode,
+          onDisplayModeSelected: (m) {
+            setState(() => _displayMode = m);
+            _scheduleAutoHide();
+          },
           onPlayPause: () {
             if (value.isPlaying) {
               _controller.pause();

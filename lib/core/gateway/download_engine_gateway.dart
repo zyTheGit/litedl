@@ -59,6 +59,16 @@ abstract class DownloadEngineGateway {
 
   /// 拉起系统指纹或锁屏密码验证；验证成功返回 true，取消或失败返回 false。
   Future<bool> authenticateAppLock();
+
+  /// 开启或关闭窗口防截屏与多任务预览保护（Android FLAG_SECURE）。
+  Future<void> setSecureScreen(bool enabled);
+
+  /// 暂停全部进行中/排队中任务，或恢复全部已暂停任务。
+  Future<void> pauseAllTasks();
+  Future<void> resumeAllTasks();
+
+  /// 查询应用缓存与下载目录所在存储的可用空间（字节）。
+  Future<int> getAvailableStorageBytes();
 }
 
 class MethodChannelDownloadEngineGateway implements DownloadEngineGateway {
@@ -280,6 +290,46 @@ class MethodChannelDownloadEngineGateway implements DownloadEngineGateway {
       return ok ?? false;
     } on MissingPluginException {
       return false;
+    }
+  }
+
+  @override
+  Future<void> setSecureScreen(bool enabled) async {
+    try {
+      await _methodChannel.invokeMethod<void>(
+        'setSecureScreen',
+        {'enabled': enabled},
+      );
+    } on MissingPluginException {
+      // 桌面/测试宿主无原生窗口标志能力。
+    }
+  }
+
+  @override
+  Future<void> pauseAllTasks() async {
+    try {
+      await _methodChannel.invokeMethod<void>('pauseAllTasks');
+    } on MissingPluginException {
+      // 忽略桌面/测试宿主无实现。
+    }
+  }
+
+  @override
+  Future<void> resumeAllTasks() async {
+    try {
+      await _methodChannel.invokeMethod<void>('resumeAllTasks');
+    } on MissingPluginException {
+      // 忽略桌面/测试宿主无实现。
+    }
+  }
+
+  @override
+  Future<int> getAvailableStorageBytes() async {
+    try {
+      final raw = await _methodChannel.invokeMethod<num>('getAvailableStorageBytes');
+      return (raw ?? 0).toInt();
+    } on MissingPluginException {
+      return 0;
     }
   }
 }

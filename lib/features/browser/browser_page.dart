@@ -224,7 +224,16 @@ class _BrowserPageState extends State<BrowserPage> {
   }
 
   /// 一键清空地址栏，并把焦点交回输入框方便直接重输。
-  void _clearUrl() { _urlController.clear(); _urlFocus.requestFocus(); }
+  void _focusUrlBar() {
+    _urlFocus.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _urlFocus.hasFocus) {
+        SystemChannels.textInput.invokeMethod<void>('TextInput.show').ignore();
+      }
+    });
+  }
+
+  void _clearUrl() { _urlController.clear(); _focusUrlBar(); }
 
   /// 刷新键：加载中先「停止」，避免用户只能狂点页面来打断卡住的加载。
   Future<void> _onReloadPressed() async {
@@ -344,7 +353,7 @@ class _BrowserPageState extends State<BrowserPage> {
         listenable: Listenable.merge([widget.controller, _session.history]),
         builder: (_, _) => BrowserEmptyState(
           historyCount: _session.history.length,
-          onFocusUrlBar: _urlFocus.requestFocus,
+          onFocusUrlBar: _focusUrlBar,
           onOpenHistory: _openHistory,
         ),
       );

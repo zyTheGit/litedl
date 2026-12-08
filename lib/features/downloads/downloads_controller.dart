@@ -93,6 +93,7 @@ class DownloadsController extends ChangeNotifier {
       await verifySaveDirAccess();
       _tasks = await gateway.listTasks();
       _systemStatus = await gateway.checkPermissionsAndBattery();
+      await gateway.setSecureScreen(_appLockEnabled);
       await refreshMissingFiles();
     } catch (_) {
       // Non-fatal in unit tests or unsupported desktop hosts.
@@ -235,6 +236,7 @@ class DownloadsController extends ChangeNotifier {
     _appLockEnabled = value;
     notifyListeners();
     await settingsStore.saveAppLock(value);
+    await gateway.setSecureScreen(value);
     return AppLockToggleResult.updated;
   }
 
@@ -252,6 +254,12 @@ class DownloadsController extends ChangeNotifier {
   }
 
   Future<int> getBrowserCacheBytes() => gateway.getBrowserCacheBytes();
+
+  Future<int> getAvailableStorageBytes() => gateway.getAvailableStorageBytes();
+
+  Future<void> pauseAllTasks() => gateway.pauseAllTasks();
+
+  Future<void> resumeAllTasks() => gateway.resumeAllTasks();
 
   Future<void> updateProxyConfig(ProxyConfig next) async {
     if (next == _proxyConfig) return;

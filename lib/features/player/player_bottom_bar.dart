@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:litedl/features/player/player_display_mode.dart';
 import 'package:litedl/features/player/player_speed_menu.dart';
 import 'package:litedl/features/player/player_status_views.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
@@ -22,6 +23,8 @@ class PlayerBottomBar extends StatefulWidget {
     this.previewPositionMs,
     this.qualityLabel,
     this.onQualitySelected,
+    this.displayMode = PlayerDisplayMode.contain,
+    this.onDisplayModeSelected,
   });
 
   final Duration position;
@@ -41,6 +44,8 @@ class PlayerBottomBar extends StatefulWidget {
   /// 当前画质标签；为空时不展示画质入口（单码率或本地播放）。
   final String? qualityLabel;
   final VoidCallback? onQualitySelected;
+  final PlayerDisplayMode displayMode;
+  final ValueChanged<PlayerDisplayMode>? onDisplayModeSelected;
 
   @override
   State<PlayerBottomBar> createState() => _PlayerBottomBarState();
@@ -137,6 +142,11 @@ class _PlayerBottomBarState extends State<PlayerBottomBar> {
                   ),
                 ),
               const Spacer(),
+              if (widget.onDisplayModeSelected != null)
+                PlayerDisplayButton(
+                  mode: widget.displayMode,
+                  onSelected: widget.onDisplayModeSelected!,
+                ),
               PlayerSpeedButton(
                 speed: widget.playbackSpeed,
                 onSelected: widget.onSpeedSelected,

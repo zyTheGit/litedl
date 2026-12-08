@@ -480,29 +480,52 @@ class ByteArrayMkvOutput(private val initialCapacity: Int = 4096) : MkvSeekableO
     override fun close() {}
 }
 
-/** 文件实现：写入临时文件，随后由上层复制到 MediaStore。 */
+/** 文件实现：带 64KB 内存写缓冲，减少高频小写入系统调用。 */
 class FileMkvOutput(file: java.io.File) : MkvSeekableOutput() {
     private val raf = RandomAccessFile(file, "rw")
+    private val buf = ByteArray(64 * 1024)
+    private var bufLen = 0
 
-    override fun position(): Long = raf.filePointer
+    private fun flushBuffer() {
+        if (bufLen > 0) {
+            raf.write(buf, 0, bufLen)
+            bufLen = 0
+        }
+    }
+
+    override fun position(): Long = raf.filePointer + bufLen
 
     override fun seek(pos: Long) {
+        flushBuffer()
         raf.seek(pos)
     }
 
     override fun writeByte(b: Int) {
-        raf.write(b)
+        if (bufLen >= buf.size) flushBuffer()
+        buf[bufLen++] = b.toByte()
     }
 
     override fun writeBytes(bytes: ByteArray, off: Int, len: Int) {
-        raf.write(bytes, off, len)
+        if (len <= 0) return
+        if (len >= buf.size) {
+            flushBuffer()
+            raf.write(bytes, off, len)
+            return
+        }
+        if (bufLen + len > buf.size) {
+            flushBuffer()
+        }
+        System.arraycopy(bytes, off, buf, bufLen, len)
+        bufLen += len
     }
 
     override fun flush() {
+        flushBuffer()
         raf.fd.sync()
     }
 
     override fun close() {
+        runCatching { flushBuffer() }
         raf.close()
     }
 }

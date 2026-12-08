@@ -27,6 +27,8 @@ class PlayerSwipeSeekLayer extends StatefulWidget {
     required this.duration,
     required this.enabled,
     this.onTap,
+    this.onDoubleTapZone,
+    this.onLongPressSpeed,
     this.onPreviewMsChanged,
     required this.onSeekCommit,
     this.onVerticalDragStart,
@@ -40,6 +42,12 @@ class PlayerSwipeSeekLayer extends StatefulWidget {
   final Duration duration;
   final bool enabled;
   final VoidCallback? onTap;
+
+  /// 双击区域：-1 左半区快退、0 中区播放/暂停、1 右半区快进。
+  final ValueChanged<int>? onDoubleTapZone;
+
+  /// 长按临时倍速状态变化：true 开始、false 结束。
+  final ValueChanged<bool>? onLongPressSpeed;
   final ValueChanged<double?>? onPreviewMsChanged;
   final ValueChanged<Duration> onSeekCommit;
 
@@ -62,8 +70,48 @@ class _PlayerSwipeSeekLayerState extends State<PlayerSwipeSeekLayer> {
   double _previewMs = 0;
   double _layerWidth = 0;
   bool _verticalLeft = false;
+  double? _tapDownX;
+  DateTime? _lastTapAt;
+  double? _lastTapX;
+  bool _longPressActive = false;
 
   bool get _canSeek => widget.enabled && widget.duration > Duration.zero;
+
+  void _handleTap() {
+    final now = DateTime.now();
+    final dx = _tapDownX;
+    final lastAt = _lastTapAt;
+    final lastX = _lastTapX;
+    if (widget.enabled &&
+        widget.onDoubleTapZone != null &&
+        dx != null &&
+        lastAt != null &&
+        lastX != null &&
+        now.difference(lastAt) <= const Duration(milliseconds: 280) &&
+        (dx - lastX).abs() <= 48) {
+      _lastTapAt = null;
+      _lastTapX = null;
+      final ratio = _layerWidth > 0 ? dx / _layerWidth : 0.5;
+      final zone = ratio < 0.33 ? -1 : (ratio > 0.67 ? 1 : 0);
+      widget.onDoubleTapZone!(zone);
+      return;
+    }
+    _lastTapAt = now;
+    _lastTapX = dx;
+    widget.onTap?.call();
+  }
+
+  void _handleLongPressStart(LongPressStartDetails _) {
+    if (!widget.enabled || widget.onLongPressSpeed == null) return;
+    _longPressActive = true;
+    widget.onLongPressSpeed!(true);
+  }
+
+  void _handleLongPressEnd() {
+    if (!_longPressActive) return;
+    _longPressActive = false;
+    widget.onLongPressSpeed?.call(false);
+  }
 
   void _onVerticalStart(DragStartDetails details) {
     _verticalLeft = details.localPosition.dx < _layerWidth / 2;
@@ -131,7 +179,14 @@ class _PlayerSwipeSeekLayerState extends State<PlayerSwipeSeekLayer> {
         return GestureDetector(
           key: widget.gestureKey,
           behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
+          onTapDown: (d) => _tapDownX = d.localPosition.dx,
+          onTap: _handleTap,
+          onLongPressStart:
+              widget.onLongPressSpeed == null ? null : _handleLongPressStart,
+          onLongPressEnd:
+              widget.onLongPressSpeed == null ? null : (_) => _handleLongPressEnd(),
+          onLongPressCancel:
+              widget.onLongPressSpeed == null ? null : _handleLongPressEnd,
           onHorizontalDragStart: _onDragStart,
           onHorizontalDragUpdate: (d) => _onDragUpdate(d, width),
           onHorizontalDragEnd: (_) => _onDragEnd(width),

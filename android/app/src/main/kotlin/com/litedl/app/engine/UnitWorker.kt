@@ -25,8 +25,8 @@ class UnitWorker(
     private val keyCache = ConcurrentHashMap<String, ByteArray>()
 
     companion object {
-        private const val BUFFER_SIZE = 8 * 1024
-        private const val CHECKPOINT_INTERVAL_BYTES = 256L * 1024L
+        private const val BUFFER_SIZE = 32 * 1024
+        private const val CHECKPOINT_INTERVAL_BYTES = 512L * 1024L
         private const val MAX_RETRIES = 3
     }
 
@@ -50,10 +50,14 @@ class UnitWorker(
                 val keyBytes = unit.keyUrl?.let { fetchAesKey(unit.taskId, it, headers) }
                 val req = buildRequest(unit.url, headers).get().build()
                 var written = 0L
+                var expectedLen = -1L
 
                 httpClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
                         throw IOException("分片下载失败 HTTP ${resp.code}")
+                    }
+                    if (keyBytes == null) {
+                        expectedLen = resp.header("Content-Length")?.toLongOrNull() ?: -1L
                     }
                     val bodyStream = resp.body?.byteStream() ?: throw IOException("分片响应为空")
                     val input: InputStream = if (keyBytes != null) {
@@ -90,6 +94,9 @@ class UnitWorker(
 
                 if (written <= 0L) {
                     throw IOException("分片内容长度为 0")
+                }
+                if (expectedLen > 0L && written != expectedLen) {
+                    throw IOException("分片下载不完整 ($written/$expectedLen)")
                 }
                 if (segFile.exists()) segFile.delete()
                 if (!partFile.renameTo(segFile)) {
@@ -289,7 +296,9 @@ class UnitWorker(
         val clean = hex.trim().padStart(32, '0').takeLast(32)
         val out = ByteArray(16)
         for (i in 0 until 16) {
-            out[i] = clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+            val byteVal = clean.substring(i * 2, i * 2 + 2).toIntOrNull(16)
+                ?: throw IOException("非法 AES-128 IV 格式")
+            out[i] = byteVal.toByte()
         }
         return out
     }

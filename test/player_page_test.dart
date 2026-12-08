@@ -92,7 +92,8 @@ class FakePreviewPlayer implements PreviewPlayer {
       _state.removeListener(listener);
 
   @override
-  Widget buildView() => const ColoredBox(color: Color(0xFF000000));
+  Widget buildView({BoxFit fit = BoxFit.contain, double? aspectRatioOverride}) =>
+      const ColoredBox(color: Color(0xFF000000));
 
   @override
   Future<void> dispose() async {
@@ -495,13 +496,30 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const Key('playerControlsOverlay')), findsNothing);
-    expect(find.byTooltip('解锁'), findsOneWidget);
+    expect(find.byTooltip('解锁'), findsNWidgets(2));
+    expect(find.byKey(const Key('playerUnlockLeft')), findsOneWidget);
+    expect(find.byKey(const Key('playerUnlockRight')), findsOneWidget);
 
     // 锁定时横向拖动不应触发 seek
     await dragFrom(tester, const Offset(400, 300), List.filled(8, const Offset(24, 0)));
     expect(fake.seeks, isEmpty);
 
-    await tester.tap(find.byTooltip('解锁'));
+    // 1 秒后解锁按钮自动隐藏
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byTooltip('解锁'), findsNothing);
+
+    // 点击画面重新显示解锁按钮，再点击可立即隐藏
+    await tester.tap(find.byKey(const Key('playerTapArea')));
+    await tester.pump();
+    expect(find.byTooltip('解锁'), findsNWidgets(2));
+    await tester.tap(find.byKey(const Key('playerTapArea')));
+    await tester.pump();
+    expect(find.byTooltip('解锁'), findsNothing);
+
+    // 再次点击显示后，点击右侧解锁按钮恢复控制栏
+    await tester.tap(find.byKey(const Key('playerTapArea')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('playerUnlockRight')));
     await tester.pump();
     expect(find.byKey(const Key('playerControlsOverlay')), findsOneWidget);
     expect(find.byTooltip('锁定'), findsOneWidget);

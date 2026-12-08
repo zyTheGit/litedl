@@ -58,6 +58,7 @@ void main() {
     expect(result, AppLockToggleResult.updated);
     expect(controller.appLockEnabled, isTrue);
     expect(gateway.authCalls, 1);
+    expect(gateway.lastSecureScreen, isTrue);
 
     final reloaded = await AppSettingsStore.create();
     expect(reloaded.loadAppLock(), isTrue);

@@ -94,7 +94,10 @@ abstract class PreviewPlayer {
 
   void removeListener(VoidCallback listener);
 
-  Widget buildView();
+  Widget buildView({
+    BoxFit fit = BoxFit.contain,
+    double? aspectRatioOverride,
+  });
 
   Future<void> dispose();
 }
@@ -235,19 +238,37 @@ class VpcPreviewPlayer implements PreviewPlayer {
       _state.removeListener(listener);
 
   @override
-  Widget buildView() {
+  Widget buildView({
+    BoxFit fit = BoxFit.contain,
+    double? aspectRatioOverride,
+  }) {
     final controller = _controller;
     if (controller == null) {
       return const ColoredBox(color: Color(0xFF000000));
     }
-    return Container(
+    final rawRatio =
+        controller.value.aspectRatio > 0 ? controller.value.aspectRatio : 16 / 9;
+    final ar = aspectRatioOverride ?? rawRatio;
+    final size = controller.value.size;
+    final videoW = (aspectRatioOverride == null && size.width > 0)
+        ? size.width
+        : ar * 1000;
+    final videoH = (aspectRatioOverride == null && size.height > 0)
+        ? size.height
+        : 1000.0;
+    return ColoredBox(
       color: const Color(0xFF000000),
-      alignment: Alignment.center,
-      child: AspectRatio(
-        aspectRatio: controller.value.aspectRatio > 0
-            ? controller.value.aspectRatio
-            : 16 / 9,
-        child: VideoPlayer(controller),
+      child: SizedBox.expand(
+        child: ClipRect(
+          child: FittedBox(
+            fit: fit,
+            child: SizedBox(
+              width: videoW,
+              height: videoH,
+              child: VideoPlayer(controller),
+            ),
+          ),
+        ),
       ),
     );
   }

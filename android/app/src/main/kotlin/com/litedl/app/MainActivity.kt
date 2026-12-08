@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.StatFs
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -202,6 +203,12 @@ class MainActivity : FlutterFragmentActivity() {
                 appLockHelper.authenticate(result)
                 return@launch
             }
+            if (call.method == "setSecureScreen") {
+                val enabled = call.argument<Boolean>("enabled") ?: false
+                appLockHelper.setSecureScreen(enabled)
+                result.success(null)
+                return@launch
+            }
             if (call.method == "openBatteryOptimizationSettings") {
                 runCatching { openBatteryOptimizationSettingsFromActivity() }
                     .onSuccess { result.success(null) }
@@ -243,6 +250,15 @@ class MainActivity : FlutterFragmentActivity() {
                             requestNotificationPermissionIfNeeded()
                             val id = call.argument<String>("id").orEmpty()
                             engine.resumeTask(id)
+                            null
+                        }
+                        "pauseAllTasks" -> {
+                            engine.pauseAllActive()
+                            null
+                        }
+                        "resumeAllTasks" -> {
+                            requestNotificationPermissionIfNeeded()
+                            engine.resumeAllPaused()
                             null
                         }
                         "retryTask" -> {
@@ -312,6 +328,7 @@ class MainActivity : FlutterFragmentActivity() {
                             paths.associateWith { pathExists(it) }
                         }
                         "getBrowserCacheSize" -> webViewCacheBytes()
+                        "getAvailableStorageBytes" -> StatFs(cacheDir.absolutePath).availableBytes
                         "getAppLockCapability" -> appLockHelper.capability()
                         else -> throw NotImplementedError("Unsupported method: ${call.method}")
                     }

@@ -75,7 +75,9 @@ class DownloadEngine private constructor(private val appContext: Context) {
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
-        .addInterceptor(SafeRedirectInterceptor())
+        .addInterceptor(SafeRedirectInterceptor(hasProxy = {
+            config.proxyMode != "NONE" && config.proxyHost.isNotBlank() && config.proxyPort > 0
+        }))
         .proxySelector(proxySelector)
         .build()
 
@@ -97,6 +99,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
     @Suppress("unused")
     private val networkWatcher = NetworkChangeWatcher(appContext) {
         httpClient.connectionPool.evictAll()
+        scope.launch { schedule() }
     }
 
     private val activeJobs = ConcurrentHashMap<String, Job>()
@@ -112,6 +115,10 @@ class DownloadEngine private constructor(private val appContext: Context) {
         // Recover tasks left DOWNLOADING/MERGING from unexpected process death back to QUEUED.
         scope.launch {
             val tasks = db.listTasks()
+            TempDirCleaner.pruneOrphanDirs(
+                File(appContext.cacheDir, "litedl_temp"),
+                tasks.map { it.id }.toSet()
+            )
             var recovered = false
             for (task in tasks) {
                 if (task.status == TaskStatus.DOWNLOADING || task.status == TaskStatus.MERGING) {
@@ -471,6 +478,9 @@ class DownloadEngine private constructor(private val appContext: Context) {
             setDataAndType(uri, "video/*")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        if (intent.resolveActivity(appContext.packageManager) == null) {
+            throw IllegalStateException("未找到可用的外部视频播放器")
+        }
         appContext.startActivity(intent)
     }
 
@@ -483,6 +493,9 @@ class DownloadEngine private constructor(private val appContext: Context) {
         }
         val chooser = Intent.createChooser(shareIntent, "分享视频").apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (chooser.resolveActivity(appContext.packageManager) == null) {
+            throw IllegalStateException("当前设备不支持分享视频")
         }
         appContext.startActivity(chooser)
     }
@@ -543,6 +556,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
                 if (self != null && activeJobs.remove(taskId, self)) {
                     liveTaskSpeeds.remove(taskId)
                     liveBytesAccum.remove(taskId)
+                    worker.clearTaskKeys(taskId)
                     schedule()
                     emitSnapshotNow()
                 }
@@ -651,7 +665,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
             is RemuxOutcome.Success -> {
                 db.updateTaskHeaders(
                     taskId,
-                    SafeRedirectInterceptor.stripCookieFromHeadersJson(refreshedTask.headersJson)
+                    NetworkSecurityGuard.stripSensitiveHeadersJson(refreshedTask.headersJson)
                 )
                 db.updateTaskStatus(
                     id = taskId,

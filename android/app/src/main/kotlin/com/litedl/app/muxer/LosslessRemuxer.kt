@@ -9,6 +9,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.litedl.app.engine.DownloadTaskRecord
 import com.litedl.app.engine.DownloadUnitRecord
+import com.litedl.app.engine.TempDirCleaner
 import com.litedl.app.engine.SourceType
 import com.litedl.app.engine.TargetFormat
 import com.litedl.app.engine.UnitTrackType
@@ -116,6 +117,7 @@ class LosslessRemuxer(private val context: Context) {
             }
         }
         sourceFile.delete()
+        TempDirCleaner.deleteIfEmpty(sourceFile.parentFile)
         return RemuxOutcome.Success(path)
     }
 

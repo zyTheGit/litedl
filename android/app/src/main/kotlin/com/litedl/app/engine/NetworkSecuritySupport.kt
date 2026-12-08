@@ -4,9 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CompletableDeferred
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -17,6 +15,7 @@ import java.net.Proxy
 import java.net.ProxySelector
 import java.net.SocketAddress
 import java.net.URI
+import java.util.ArrayDeque
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -24,34 +23,73 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Dynamic concurrency permit pool that supports changing max permits at runtime
- * without cancelling active callers.
+ * without polling or cancelling active callers.
  */
 class DynamicPermitPool(initialLimit: Int) {
-    private val lock = Mutex()
-    private val maxPermits = AtomicInteger(initialLimit.coerceIn(1, 32))
-    private val inFlight = AtomicInteger(0)
+    private val lock = Any()
+    private var maxPermits = initialLimit.coerceIn(1, 32)
+    private var inFlight = 0
+    private val waiters = ArrayDeque<CompletableDeferred<Unit>>()
 
     fun updateLimit(limit: Int) {
-        maxPermits.set(limit.coerceIn(1, 32))
+        val next = limit.coerceIn(1, 32)
+        val toWake = mutableListOf<CompletableDeferred<Unit>>()
+        synchronized(lock) {
+            maxPermits = next
+            while (inFlight < maxPermits && waiters.isNotEmpty()) {
+                val waiter = waiters.removeFirst()
+                if (waiter.isActive) {
+                    inFlight++
+                    toWake.add(waiter)
+                }
+            }
+        }
+        toWake.forEach { it.complete(Unit) }
     }
 
     suspend fun <T> withPermit(block: suspend () -> T): T {
-        while (true) {
-            var acquired = false
-            lock.withLock {
-                if (inFlight.get() < maxPermits.get()) {
-                    inFlight.incrementAndGet()
-                    acquired = true
-                }
+        val waiter: CompletableDeferred<Unit>? = synchronized(lock) {
+            if (inFlight < maxPermits) {
+                inFlight++
+                null
+            } else {
+                CompletableDeferred<Unit>().also { waiters.addLast(it) }
             }
-            if (acquired) break
-            delay(15L)
+        }
+        if (waiter != null) {
+            try {
+                waiter.await()
+            } catch (t: Throwable) {
+                val needRelease = synchronized(lock) {
+                    waiters.remove(waiter)
+                    waiter.isCompleted && !waiter.isCancelled
+                }
+                if (needRelease) release()
+                throw t
+            }
         }
         try {
             return block()
         } finally {
-            inFlight.decrementAndGet()
+            release()
         }
+    }
+
+    private fun release() {
+        var nextWaiter: CompletableDeferred<Unit>? = null
+        synchronized(lock) {
+            while (waiters.isNotEmpty() && inFlight - 1 < maxPermits) {
+                val candidate = waiters.removeFirst()
+                if (candidate.isActive) {
+                    nextWaiter = candidate
+                    break
+                }
+            }
+            if (nextWaiter == null) {
+                inFlight = (inFlight - 1).coerceAtLeast(0)
+            }
+        }
+        nextWaiter?.complete(Unit)
     }
 }
 
@@ -127,7 +165,9 @@ class DynamicProxySelector(
  * - HTTPS → HTTP 降级剥离 Cookie、Authorization 与 Referer。
  */
 class SafeRedirectInterceptor(
-    private val maxRedirects: Int = 20
+    private val maxRedirects: Int = 20,
+    private val hasProxy: () -> Boolean = { false },
+    private val allowPrivateTargets: Boolean = false
 ) : Interceptor {
 
     companion object {
@@ -185,12 +225,20 @@ class SafeRedirectInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         var request = chain.request()
+        if (!allowPrivateTargets) {
+            NetworkSecurityGuard.ensureSafeTarget(request.url, hasProxy())
+        }
         var response = chain.proceed(request)
         var redirectCount = 0
 
         while (isRedirectCode(response.code)) {
             val location = response.header("Location") ?: return response
             val nextUrl = request.url.resolve(location) ?: return response
+            if (!allowPrivateTargets) {
+                runCatching { NetworkSecurityGuard.ensureSafeTarget(nextUrl, hasProxy()) }
+                    .onFailure { response.close() }
+                    .getOrThrow()
+            }
             if (++redirectCount > maxRedirects) {
                 response.close()
                 throw IOException("重定向次数过多 ($maxRedirects)")

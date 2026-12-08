@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:litedl/core/models/download_models.dart';
+import 'package:litedl/features/downloads/downloads_batch_bar.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/downloads/downloads_empty_state.dart';
 import 'package:litedl/features/downloads/failure_detail_sheet.dart';
@@ -55,84 +56,105 @@ class _DownloadsPageState extends State<DownloadsPage>
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return AnimatedBuilder(
-      animation: widget.controller,
-      builder: (context, _) {
-        final active = widget.controller.activeTasks;
-        final completed = widget.controller.completedTasks;
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          decoration: BoxDecoration(
+            color: colors.bgSurface,
+            border: Border(bottom: BorderSide(color: colors.borderHairline)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '下载',
+                style: AppTypography.title.copyWith(color: colors.textPrimary),
+              ),
+              FilledButton.icon(
+                key: const Key('openNewTaskBtn'),
+                onPressed: () => showCreateTaskSheet(context, widget.controller),
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.accent,
+                  foregroundColor: colors.onAccent,
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  tapTargetSize: MaterialTapTargetSize.padded,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                icon: AppIcon(AppIconKind.plus, size: 15, color: colors.onAccent),
+                label: Text(
+                  '新建',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: AppTypography.metaSemiBold.copyWith(
+                    color: colors.onAccent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: AnimatedBuilder(
+            animation: widget.controller,
+            builder: (context, _) {
+              final active = widget.controller.activeTasks;
+              final completed = widget.controller.completedTasks;
 
-        return Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              decoration: BoxDecoration(
-                color: colors.bgSurface,
-                border: Border(bottom: BorderSide(color: colors.borderHairline)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              return Column(
                 children: [
-                  Text(
-                    '下载',
-                    style: AppTypography.title.copyWith(color: colors.textPrimary),
-                  ),
-                  FilledButton.icon(
-                    key: const Key('openNewTaskBtn'),
-                    onPressed: () => showCreateTaskSheet(context, widget.controller),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: colors.accent,
-                      foregroundColor: colors.onAccent,
-                      minimumSize: const Size(0, 34),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      tapTargetSize: MaterialTapTargetSize.padded,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    icon: AppIcon(AppIconKind.plus, size: 15, color: colors.onAccent),
-                    label: Text(
-                      '新建',
-                      maxLines: 1,
-                      softWrap: false,
-                      style: AppTypography.metaSemiBold.copyWith(
-                        color: colors.onAccent,
-                      ),
+                  Container(
+                    color: colors.bgSurface,
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                    child: SegmentedControl<_DownloadFilter>(
+                      value: _filter,
+                      onChanged: (next) {
+                        setState(() => _filter = next);
+                        if (next == _DownloadFilter.completed) {
+                          unawaited(widget.controller.refreshMissingFiles());
+                        }
+                      },
+                      options: [
+                        SegmentOption(
+                          value: _DownloadFilter.active,
+                          label: '下载中 (${active.length})',
+                        ),
+                        SegmentOption(
+                          value: _DownloadFilter.completed,
+                          label: '已完成 (${completed.length})',
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
-            Container(
-              color: colors.bgSurface,
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-              child: SegmentedControl<_DownloadFilter>(
-                value: _filter,
-                onChanged: (next) {
-                  setState(() => _filter = next);
-                  if (next == _DownloadFilter.completed) {
-                    unawaited(widget.controller.refreshMissingFiles());
-                  }
-                },
-                options: [
-                  SegmentOption(
-                    value: _DownloadFilter.active,
-                    label: '下载中 (${active.length})',
-                  ),
-                  SegmentOption(
-                    value: _DownloadFilter.completed,
-                    label: '已完成 (${completed.length})',
+                  Expanded(
+                    child: _filter == _DownloadFilter.active
+                        ? Column(
+                            children: [
+                              DownloadsBatchBar(
+                                showBatchActions: active.length >= 2,
+                                hasRunning: active.any((t) =>
+                                    t.status == TaskStatus.downloading ||
+                                    t.status == TaskStatus.queued),
+                                hasPaused: active.any((t) =>
+                                    t.status == TaskStatus.paused ||
+                                    t.status == TaskStatus.failed),
+                                onPauseAll: widget.controller.pauseAllTasks,
+                                onResumeAll: widget.controller.resumeAllTasks,
+                              ),
+                              Expanded(child: _buildActiveList(context, active)),
+                            ],
+                          )
+                        : _buildCompletedList(context, completed),
                   ),
                 ],
-              ),
-            ),
-            Expanded(
-              child: _filter == _DownloadFilter.active
-                  ? _buildActiveList(context, active)
-                  : _buildCompletedList(context, completed),
-            ),
-          ],
-        );
-      },
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -152,13 +174,14 @@ class _DownloadsPageState extends State<DownloadsPage>
       onReorderItem: (oldIdx, newIdx) => widget.controller.reorderActiveTasks(oldIdx, newIdx),
       itemBuilder: (context, index) {
         final task = active[index];
-        return Container(
+        return RepaintBoundary(
           key: ValueKey(task.id),
-          decoration: BoxDecoration(
-            color: colors.bgSurface,
-            border: Border(bottom: BorderSide(color: colors.borderHairline)),
-          ),
-          child: TaskRow(
+          child: Container(
+            decoration: BoxDecoration(
+              color: colors.bgSurface,
+              border: Border(bottom: BorderSide(color: colors.borderHairline)),
+            ),
+            child: TaskRow(
             task: task,
             index: index,
             showDragHandle: showDragHandle,
@@ -169,6 +192,7 @@ class _DownloadsPageState extends State<DownloadsPage>
               context,
               task: task,
               controller: widget.controller,
+            ),
             ),
           ),
         );

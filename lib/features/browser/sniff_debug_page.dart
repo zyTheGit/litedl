@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:litedl/features/browser/sniff_controller.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
@@ -145,6 +146,18 @@ class _SniffDebugPageState extends State<SniffDebugPage> {
           style: AppTypography.title.copyWith(color: colors.textPrimary),
         ),
         actions: [
+          TextButton(
+            onPressed: () {
+              final text = widget.log.entries
+                  .map((e) => e.detail == null ? e.message : '${e.message} | ${e.detail}')
+                  .join('\n');
+              Clipboard.setData(ClipboardData(text: text));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('已复制诊断流水')),
+              );
+            },
+            child: Text('复制', style: AppTypography.metaSemiBold.copyWith(color: colors.accent)),
+          ),
           IconButton(
             tooltip: '清空流水',
             onPressed: widget.log.clear,

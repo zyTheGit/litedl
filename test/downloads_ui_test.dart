@@ -206,6 +206,7 @@ class FakeDownloadEngineGateway implements DownloadEngineGateway {
   String appLockCapability = 'BIOMETRIC';
   bool authResult = false;
   int authCalls = 0;
+  bool? lastSecureScreen;
   int browserCacheBytes = 0;
 
   @override
@@ -219,6 +220,20 @@ class FakeDownloadEngineGateway implements DownloadEngineGateway {
     authCalls++;
     return authResult;
   }
+
+  @override
+  Future<void> setSecureScreen(bool enabled) async {
+    lastSecureScreen = enabled;
+  }
+
+  @override
+  Future<void> pauseAllTasks() async {}
+
+  @override
+  Future<void> resumeAllTasks() async {}
+
+  @override
+  Future<int> getAvailableStorageBytes() async => 0;
 }
 
 void main() {

@@ -2,6 +2,7 @@ package com.litedl.app
 
 import android.app.KeyguardManager
 import android.os.Build
+import android.view.WindowManager
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -37,6 +38,15 @@ internal class AppLockHelper(private val activity: FragmentActivity) {
         val pending = pendingAuthResult ?: return
         pendingAuthResult = null
         runCatching { pending.success(success) }
+    }
+
+    /** 开启应用锁时同步设置 FLAG_SECURE，防止系统多任务缩略图与截屏泄漏。 */
+    fun setSecureScreen(enabled: Boolean) {
+        if (enabled) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     private fun launchPrompt() {

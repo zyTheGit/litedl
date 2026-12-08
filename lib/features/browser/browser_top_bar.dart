@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:litedl/features/browser/sniff_controller.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
@@ -278,6 +279,8 @@ class _AddressTextFieldState extends State<_AddressTextField> {
           focusNode: widget.focusNode,
           maxLines: 1,
           textInputAction: TextInputAction.go,
+          onTap: () =>
+              SystemChannels.textInput.invokeMethod<void>('TextInput.show').ignore(),
           onSubmitted: widget.onSubmitted,
           style: AppTypography.body.copyWith(color: colors.textPrimary),
           decoration: InputDecoration(

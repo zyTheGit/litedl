@@ -54,6 +54,18 @@ class _MissingFileGateway implements DownloadEngineGateway {
   Future<bool> authenticateAppLock() async => false;
 
   @override
+  Future<void> setSecureScreen(bool enabled) async {}
+
+  @override
+  Future<void> pauseAllTasks() async {}
+
+  @override
+  Future<void> resumeAllTasks() async {}
+
+  @override
+  Future<int> getAvailableStorageBytes() async => 0;
+
+  @override
   Future<ProbeResult> probeUrl(
     String url, {
     Map<String, String> headers = const {},

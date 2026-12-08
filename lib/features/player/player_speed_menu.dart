@@ -18,7 +18,7 @@ class PlayerSpeedButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return PopupMenuButton<double>(
       tooltip: '倍速',
-      color: const Color(0xFF1A1E24),
+      color: context.appColors.bgSurface,
       icon: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Text(
@@ -36,7 +36,9 @@ class PlayerSpeedButton extends StatelessWidget {
           child: Text(
             _label(item),
             style: AppTypography.body.copyWith(
-              color: item == speed ? context.appColors.accent : Colors.white,
+              color: item == speed
+                  ? context.appColors.accent
+                  : context.appColors.textPrimary,
             ),
           ),
         );

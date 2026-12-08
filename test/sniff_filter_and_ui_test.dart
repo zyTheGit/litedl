@@ -151,6 +151,18 @@ class _FakeGateway implements DownloadEngineGateway {
 
   @override
   Future<bool> authenticateAppLock() async => false;
+
+  @override
+  Future<void> setSecureScreen(bool enabled) async {}
+
+  @override
+  Future<void> pauseAllTasks() async {}
+
+  @override
+  Future<void> resumeAllTasks() async {}
+
+  @override
+  Future<int> getAvailableStorageBytes() async => 0;
 }
 
 SniffItem item(String url, {String title = '', bool probing = false}) =>

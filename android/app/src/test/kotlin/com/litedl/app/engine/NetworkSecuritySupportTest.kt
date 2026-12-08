@@ -42,7 +42,7 @@ class NetworkSecuritySupportTest {
             val client = OkHttpClient.Builder()
                 .followRedirects(false)
                 .followSslRedirects(false)
-                .addInterceptor(SafeRedirectInterceptor())
+                .addInterceptor(SafeRedirectInterceptor(allowPrivateTargets = true))
                 .build()
 
             val req = Request.Builder()
@@ -82,7 +82,7 @@ class NetworkSecuritySupportTest {
             val client = OkHttpClient.Builder()
                 .followRedirects(false)
                 .followSslRedirects(false)
-                .addInterceptor(SafeRedirectInterceptor())
+                .addInterceptor(SafeRedirectInterceptor(allowPrivateTargets = true))
                 .build()
 
             val req = Request.Builder()

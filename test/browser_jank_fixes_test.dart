@@ -136,6 +136,18 @@ class _MemGateway implements DownloadEngineGateway {
 
   @override
   Future<bool> authenticateAppLock() async => false;
+
+  @override
+  Future<void> setSecureScreen(bool enabled) async {}
+
+  @override
+  Future<void> pauseAllTasks() async {}
+
+  @override
+  Future<void> resumeAllTasks() async {}
+
+  @override
+  Future<int> getAvailableStorageBytes() async => 0;
 }
 
 class _FakeWebControl implements BrowserWebViewControl {
@@ -197,7 +209,7 @@ class _SpyPreviewPlayer implements PreviewPlayer {
   void removeListener(VoidCallback listener) => _state.removeListener(listener);
 
   @override
-  Widget buildView() =>
+  Widget buildView({BoxFit fit = BoxFit.contain, double? aspectRatioOverride}) =>
       const SizedBox.expand(key: Key('spyVideoView'));
 
   @override

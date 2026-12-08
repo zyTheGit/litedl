@@ -226,32 +226,30 @@ class _AppIconPainter extends CustomPainter {
           ..lineTo(15 * s, 21 * s);
         canvas.drawPath(p, stroke);
       case AppIconKind.share:
-        final tri = Path()
-          ..moveTo(12 * s, 3 * s)
-          ..lineTo(19 * s, 9 * s)
-          ..lineTo(12 * s, 14 * s)
-          ..close();
-        canvas.drawPath(tri, stroke);
-        canvas.drawLine(Offset(7 * s, 12 * s), Offset(7 * s, 19 * s), stroke);
-        canvas.drawLine(Offset(17 * s, 11 * s), Offset(17 * s, 19 * s), stroke);
-        canvas.drawCircle(Offset(19 * s, 20 * s), 2.2 * s, stroke);
-        canvas.drawCircle(Offset(5 * s, 20 * s), 2.2 * s, stroke);
-        canvas.drawLine(Offset(11 * s, 9 * s), Offset(7 * s, 18 * s), stroke);
-        canvas.drawLine(Offset(13 * s, 9 * s), Offset(17 * s, 18 * s), stroke);
+        // 标准三点连接分享图标：左中节点连接右上/右下节点，线条止于圆周外缘。
+        canvas.drawCircle(Offset(6 * s, 12 * s), 2.3 * s, stroke);
+        canvas.drawCircle(Offset(18 * s, 5.5 * s), 2.3 * s, stroke);
+        canvas.drawCircle(Offset(18 * s, 18.5 * s), 2.3 * s, stroke);
+        canvas.drawLine(Offset(8.1 * s, 10.9 * s), Offset(15.9 * s, 6.6 * s), stroke);
+        canvas.drawLine(Offset(8.1 * s, 13.1 * s), Offset(15.9 * s, 17.4 * s), stroke);
       case AppIconKind.externalOpen:
-        final tri = Path()
-          ..moveTo(20 * s, 4 * s)
-          ..lineTo(20 * s, 11 * s)
-          ..lineTo(13 * s, 11 * s);
-        canvas.drawPath(tri, stroke);
-        canvas.drawLine(Offset(6 * s, 18 * s), Offset(18 * s, 6 * s), stroke);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(3.5 * s, 3.5 * s, 6 * s, 6 * s),
-            Radius.circular(1 * s),
-          ),
-          stroke,
-        );
+        // 标准外部打开图标：缺右上角方框 + 指向右上角箭头。
+        final box = Path()
+          ..moveTo(11 * s, 6 * s)
+          ..lineTo(5.5 * s, 6 * s)
+          ..quadraticBezierTo(4 * s, 6 * s, 4 * s, 7.5 * s)
+          ..lineTo(4 * s, 18.5 * s)
+          ..quadraticBezierTo(4 * s, 20 * s, 5.5 * s, 20 * s)
+          ..lineTo(16.5 * s, 20 * s)
+          ..quadraticBezierTo(18 * s, 20 * s, 18 * s, 18.5 * s)
+          ..lineTo(18 * s, 13 * s);
+        canvas.drawPath(box, stroke);
+        final arrow = Path()
+          ..moveTo(14.5 * s, 4 * s)
+          ..lineTo(20 * s, 4 * s)
+          ..lineTo(20 * s, 9.5 * s);
+        canvas.drawPath(arrow, stroke);
+        canvas.drawLine(Offset(11 * s, 13 * s), Offset(20 * s, 4 * s), stroke);
       case AppIconKind.volumeOn:
         final speaker = Path()
           ..moveTo(3 * s, 9.5 * s)

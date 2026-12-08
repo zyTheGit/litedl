@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.litedl.app.MainActivity
@@ -36,22 +37,30 @@ class DownloadService : Service() {
             val intent = Intent(context, DownloadService::class.java).apply {
                 action = ACTION_SYNC
             }
-            if (isRunning) {
-                context.startService(intent)
-            } else {
-                ContextCompat.startForegroundService(context, intent)
+            runCatching {
+                if (isRunning) {
+                    context.startService(intent)
+                } else {
+                    ContextCompat.startForegroundService(context, intent)
+                }
+            }.onFailure {
+                if (isRunning) {
+                    isRunning = false
+                    runCatching { ContextCompat.startForegroundService(context, intent) }
+                }
             }
         }
 
         fun stop(context: Context) {
             if (!isRunning) return
-            context.stopService(Intent(context, DownloadService::class.java))
+            runCatching { context.stopService(Intent(context, DownloadService::class.java)) }
         }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var lastNotifyMs = 0L
     private var inForeground = false
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -91,8 +100,17 @@ class DownloadService : Service() {
     override fun onDestroy() {
         isRunning = false
         inForeground = false
+        releaseWakeLock()
         scope.cancel()
         super.onDestroy()
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        val engine = DownloadEngine.getInstance(applicationContext)
+        scope.launch {
+            engine.pauseAllActive()
+            stopForegroundAndSelf()
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -109,6 +127,7 @@ class DownloadService : Service() {
         }
 
         val notification = buildNotification(summary)
+        acquireWakeLock()
         if (!inForeground) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -129,6 +148,7 @@ class DownloadService : Service() {
     private fun stopForegroundAndSelf() {
         isRunning = false
         inForeground = false
+        releaseWakeLock()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
@@ -189,6 +209,27 @@ class DownloadService : Service() {
             .addAction(0, "暂停全部", pausePending)
             .addAction(0, "继续", resumePending)
             .build()
+    }
+
+    private fun acquireWakeLock() {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        val lock = wakeLock ?: pm.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "LiteDL:DownloadWakeLock"
+        ).apply {
+            setReferenceCounted(false)
+            wakeLock = this
+        }
+        if (!lock.isHeld) {
+            runCatching { lock.acquire(10 * 60 * 1000L) }
+        }
+    }
+
+    private fun releaseWakeLock() {
+        val lock = wakeLock ?: return
+        if (lock.isHeld) {
+            runCatching { lock.release() }
+        }
     }
 
     private fun ensureNotificationChannel() {
