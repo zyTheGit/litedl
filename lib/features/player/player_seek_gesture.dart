@@ -18,6 +18,7 @@ Duration computeSwipeSeekTarget({
 }
 
 /// 播放器画布手势层：点击透传 [onTap]，横向滑动实时预览目标时间并在松手后提交 `seekTo`。
+/// 纵向滑动按起手所在半屏回调 [onVerticalDragStart] 等（左亮度 / 右音量由调用方接）。
 class PlayerSwipeSeekLayer extends StatefulWidget {
   const PlayerSwipeSeekLayer({
     super.key,
@@ -28,6 +29,9 @@ class PlayerSwipeSeekLayer extends StatefulWidget {
     this.onTap,
     this.onPreviewMsChanged,
     required this.onSeekCommit,
+    this.onVerticalDragStart,
+    this.onVerticalDragUpdate,
+    this.onVerticalDragEnd,
     required this.child,
   });
 
@@ -38,6 +42,13 @@ class PlayerSwipeSeekLayer extends StatefulWidget {
   final VoidCallback? onTap;
   final ValueChanged<double?>? onPreviewMsChanged;
   final ValueChanged<Duration> onSeekCommit;
+
+  /// 纵向拖动开始：参数为是否左半屏。
+  final ValueChanged<bool>? onVerticalDragStart;
+
+  /// 纵向拖动更新：参数为本次 dy（向上为负）与是否左半屏。
+  final void Function(double dy, bool leftHalf)? onVerticalDragUpdate;
+  final VoidCallback? onVerticalDragEnd;
   final Widget child;
 
   @override
@@ -49,8 +60,19 @@ class _PlayerSwipeSeekLayerState extends State<PlayerSwipeSeekLayer> {
   Duration _startPosition = Duration.zero;
   double _dragDx = 0;
   double _previewMs = 0;
+  double _layerWidth = 0;
+  bool _verticalLeft = false;
 
   bool get _canSeek => widget.enabled && widget.duration > Duration.zero;
+
+  void _onVerticalStart(DragStartDetails details) {
+    _verticalLeft = details.localPosition.dx < _layerWidth / 2;
+    widget.onVerticalDragStart?.call(_verticalLeft);
+  }
+
+  void _onVerticalUpdate(DragUpdateDetails details) {
+    widget.onVerticalDragUpdate?.call(details.delta.dy, _verticalLeft);
+  }
 
   void _onDragStart(DragStartDetails _) {
     if (!_canSeek) return;
@@ -103,6 +125,7 @@ class _PlayerSwipeSeekLayerState extends State<PlayerSwipeSeekLayer> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
+        _layerWidth = width;
         final deltaSec = ((_previewMs - _startPosition.inMilliseconds) / 1000).round();
         final deltaText = deltaSec >= 0 ? '+${deltaSec}s' : '${deltaSec}s';
         return GestureDetector(
@@ -114,11 +137,11 @@ class _PlayerSwipeSeekLayerState extends State<PlayerSwipeSeekLayer> {
           onHorizontalDragEnd: (_) => _onDragEnd(width),
           onHorizontalDragCancel: _onDragCancel,
           // 显式注册纵向手势参与竞技场：否则斜向滑动会先满足横向阈值被判成
-          // 拖动进度，纵向滑动（亮度/音量，后续接入）也会误触发 seek。
-          onVerticalDragStart: (_) {},
-          onVerticalDragUpdate: (_) {},
-          onVerticalDragEnd: (_) {},
-          onVerticalDragCancel: () {},
+          // 拖动进度；纵向拖动固定不进 seek，交给亮度/音量回调。
+          onVerticalDragStart: _onVerticalStart,
+          onVerticalDragUpdate: _onVerticalUpdate,
+          onVerticalDragEnd: (_) => widget.onVerticalDragEnd?.call(),
+          onVerticalDragCancel: () => widget.onVerticalDragEnd?.call(),
           child: Stack(
             fit: StackFit.expand,
             children: [

@@ -1,10 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:litedl/features/player/inline_video_preview.dart';
 import 'package:litedl/features/player/preview_player.dart';
 import 'package:litedl/features/player/video_player_page.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
+
+const _playerChannel = MethodChannel('com.litedl.app/player');
 
 /// 无原生依赖的假播放器：记录调用、驱动状态。
 class FakePreviewPlayer implements PreviewPlayer {
@@ -115,7 +118,50 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
   }
 
-  tearDown(() async {});
+  final deviceCalls = <MethodCall>[];
+
+  void mockPlayerChannel({double brightness = 0.4, double volume = 0.5}) {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_playerChannel, (call) async {
+      deviceCalls.add(call);
+      return switch (call.method) {
+        'getBrightness' => brightness,
+        'getVolume' => volume,
+        _ => null,
+      };
+    });
+  }
+
+  /// 从指定全局坐标分步拖动，模拟真实方向判定。
+  Future<void> dragFrom(
+    WidgetTester tester,
+    Offset start,
+    List<Offset> steps,
+  ) async {
+    final gesture = await tester.startGesture(start);
+    for (final step in steps) {
+      await gesture.moveBy(step);
+      await tester.pump();
+    }
+    await gesture.up();
+    await tester.pump();
+  }
+
+  double lastArg(String method, String key) {
+    final call = deviceCalls.lastWhere((c) => c.method == method);
+    final args = call.arguments as Map<Object?, Object?>;
+    return (args[key] as num).toDouble();
+  }
+
+  setUp(() {
+    deviceCalls.clear();
+    mockPlayerChannel();
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_playerChannel, null);
+  });
 
   testWidgets('VideoPlayerPage 展示标题并在打开后自动播放', (tester) async {
     final fake = FakePreviewPlayer();
@@ -282,6 +328,12 @@ void main() {
     await tester.tap(find.byTooltip('播放').first);
     await tester.pump();
     expect(fake.state.value.isPlaying, isTrue);
+    // 试播播放中同样保持屏幕常亮
+    expect(
+      (deviceCalls.lastWhere((c) => c.method == 'setKeepScreenOn').arguments
+          as Map<Object?, Object?>)['enabled'],
+      isTrue,
+    );
 
     // 静音
     await tester.tap(find.byTooltip('静音'));
@@ -290,6 +342,11 @@ void main() {
     expect(fake.state.value.volume, 0.0);
 
     await tester.pumpWidget(const SizedBox());
+    expect(
+      (deviceCalls.lastWhere((c) => c.method == 'setKeepScreenOn').arguments
+          as Map<Object?, Object?>)['enabled'],
+      isFalse,
+    );
   });
 
   testWidgets('InlineVideoPreview autoplay 自动播放', (tester) async {
@@ -335,6 +392,119 @@ void main() {
     await flush(tester);
     expect(fake2.initializeCount, 1);
     expect(find.textContaining('试播失败'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('VideoPlayerPage 播放中开启屏幕常亮，暂停释放', (tester) async {
+    final fake = FakePreviewPlayer();
+    await tester.pumpWidget(
+      wrap(
+        VideoPlayerPage(
+          source: '/data/video.mp4',
+          title: '常亮',
+          previewBuilder: fakeBuilder(fake),
+        ),
+      ),
+    );
+    await flush(tester);
+    expect(fake.state.value.isPlaying, isTrue);
+
+    final enable =
+        deviceCalls.lastWhere((c) => c.method == 'setKeepScreenOn');
+    expect((enable.arguments as Map<Object?, Object?>)['enabled'], isTrue);
+
+    await tester.tap(find.byTooltip('暂停'));
+    await flush(tester);
+    final disable =
+        deviceCalls.lastWhere((c) => c.method == 'setKeepScreenOn');
+    expect((disable.arguments as Map<Object?, Object?>)['enabled'], isFalse);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('左半屏纵向拖动调亮度：展示亮度浮层且不触发 seek', (tester) async {
+    final fake = FakePreviewPlayer();
+    await tester.pumpWidget(
+      wrap(
+        VideoPlayerPage(
+          source: '/data/video.mp4',
+          title: '亮度',
+          previewBuilder: fakeBuilder(fake),
+        ),
+      ),
+    );
+    await flush(tester);
+
+    // 屏幕 800×600：向上拖 120px → 0.4 + 120/600 = 0.6
+    await dragFrom(tester, const Offset(120, 300), List.filled(6, const Offset(0, -20)));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byKey(const Key('brightnessHud')), findsOneWidget);
+    expect(find.byKey(const Key('volumeHud')), findsNothing);
+    expect(fake.seeks, isEmpty);
+    expect(lastArg('setBrightness', 'value'), closeTo(0.6, 0.08));
+
+    // 浮层 800ms 后自动隐藏
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(find.byKey(const Key('brightnessHud')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('右半屏纵向拖动调音量：展示音量浮层且不触发 seek', (tester) async {
+    final fake = FakePreviewPlayer();
+    await tester.pumpWidget(
+      wrap(
+        VideoPlayerPage(
+          source: '/data/video.mp4',
+          title: '音量',
+          previewBuilder: fakeBuilder(fake),
+        ),
+      ),
+    );
+    await flush(tester);
+
+    await dragFrom(tester, const Offset(680, 300), List.filled(6, const Offset(0, -20)));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byKey(const Key('volumeHud')), findsOneWidget);
+    expect(find.byKey(const Key('brightnessHud')), findsNothing);
+    expect(fake.seeks, isEmpty);
+    expect(deviceCalls.any((c) => c.method == 'setVolume'), isTrue);
+    expect(lastArg('setVolume', 'fraction'), closeTo(0.7, 0.08));
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('锁定后隐藏控件并禁用手势，解锁恢复', (tester) async {
+    final fake = FakePreviewPlayer();
+    await tester.pumpWidget(
+      wrap(
+        VideoPlayerPage(
+          source: '/data/video.mp4',
+          title: '锁定',
+          previewBuilder: fakeBuilder(fake),
+        ),
+      ),
+    );
+    await flush(tester);
+
+    expect(find.byKey(const Key('playerControlsOverlay')), findsOneWidget);
+    await tester.tap(find.byTooltip('锁定'));
+    await tester.pump();
+
+    expect(find.byKey(const Key('playerControlsOverlay')), findsNothing);
+    expect(find.byTooltip('解锁'), findsOneWidget);
+
+    // 锁定时横向拖动不应触发 seek
+    await dragFrom(tester, const Offset(400, 300), List.filled(8, const Offset(24, 0)));
+    expect(fake.seeks, isEmpty);
+
+    await tester.tap(find.byTooltip('解锁'));
+    await tester.pump();
+    expect(find.byKey(const Key('playerControlsOverlay')), findsOneWidget);
+    expect(find.byTooltip('锁定'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });

@@ -28,6 +28,33 @@ class PlayerIconButton extends StatelessWidget {
   }
 }
 
+/// 控制层上下渐变遮罩：保证白色图标与控件在亮画面上可读。
+class PlayerGradientScrim extends StatelessWidget {
+  const PlayerGradientScrim({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.black.withValues(alpha: 0.62),
+              Colors.transparent,
+              Colors.transparent,
+              Colors.black.withValues(alpha: 0.62),
+            ],
+            stops: const [0, 0.28, 0.68, 1],
+          ),
+        ),
+        child: const SizedBox.expand(),
+      ),
+    );
+  }
+}
+
 /// 全屏播放器加载占位。
 class PlayerLoadingView extends StatelessWidget {
   const PlayerLoadingView({super.key});

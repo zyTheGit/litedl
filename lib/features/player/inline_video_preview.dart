@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:litedl/features/player/player_device_controls.dart';
 import 'package:litedl/features/player/player_seek_gesture.dart';
 import 'package:litedl/features/player/preview_player.dart';
 import 'package:litedl/features/player/video_player_page.dart';
@@ -47,16 +48,26 @@ class InlineVideoPreview extends StatefulWidget {
 
 class _InlineVideoPreviewState extends State<InlineVideoPreview> {
   late PreviewPlayer _player;
+  final PlayerDeviceControls _device = PlayerDeviceControls();
   Animation<double>? _routeAnim;
   bool _initStarted = false;
   bool _closing = false;
   bool _muted = false;
+  bool _keepScreenOn = false;
   double? _dragPositionMs;
 
   @override
   void initState() {
     super.initState();
     _createPlayer();
+  }
+
+  /// 内嵌试播播放中也保持屏幕常亮，暂停/关闭即释放。
+  void _syncKeepScreenOn() {
+    final playing = _player.state.value.isPlaying;
+    if (playing == _keepScreenOn) return;
+    _keepScreenOn = playing;
+    unawaited(_device.setKeepScreenOn(playing));
   }
 
   @override
@@ -96,6 +107,8 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
       NetworkTarget(widget.url),
       headers: widget.headers,
     );
+    _keepScreenOn = false;
+    _player.state.addListener(_syncKeepScreenOn);
   }
 
   Future<void> _init() async {
@@ -114,6 +127,7 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
 
   Future<void> _retry() async {
     if (_closing) return;
+    _player.state.removeListener(_syncKeepScreenOn);
     await _player.dispose();
     if (!mounted || _closing) return;
     _initStarted = true;
@@ -126,7 +140,9 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
     _routeAnim?.removeStatusListener(_onRouteAnimStatus);
     _routeAnim = null;
     _closing = true;
+    _player.state.removeListener(_syncKeepScreenOn);
     unawaited(_player.dispose());
+    unawaited(_device.setKeepScreenOn(false));
     super.dispose();
   }
 

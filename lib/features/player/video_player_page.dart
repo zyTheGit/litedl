@@ -3,18 +3,21 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
+import 'package:litedl/features/player/player_bottom_bar.dart';
+import 'package:litedl/features/player/player_device_controls.dart';
 import 'package:litedl/features/player/player_seek_gesture.dart';
 import 'package:litedl/features/player/player_status_views.dart';
+import 'package:litedl/features/player/player_swipe_hud.dart';
+import 'package:litedl/features/player/player_top_bar.dart';
 import 'package:litedl/features/player/preview_player.dart';
-import 'package:litedl/shared/theme/app_theme.dart';
-import 'package:litedl/shared/utils/formatters.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
 
 /// 极简全屏内置播放器（沉浸式纯黑画布）。
 ///
 /// 支持本地文件路径 / content:// URI 播放（Android Media3/ExoPlayer 底层）；
 /// 点击画面 3 秒自动隐藏控制层；等宽数字时长；0.5x～2.0x 倍速；横竖屏切换；
-/// 顶部返回 / 外部打开 / 分享。退出时恢复系统栏与竖屏。
+/// 播放中屏幕常亮；横向滑动拖进度，左半屏纵向调亮度、右半屏纵向调音量；
+/// 锁定后隐藏控件并禁用手势；顶部返回 / 外部打开 / 分享。退出时恢复系统栏与竖屏。
 class VideoPlayerPage extends StatefulWidget {
   const VideoPlayerPage({
     super.key,
@@ -63,18 +66,27 @@ class VideoPlayerPage extends StatefulWidget {
 }
 
 class _VideoPlayerPageState extends State<VideoPlayerPage> {
-  static const _speeds = [0.5, 1.0, 1.25, 1.5, 2.0];
-
   late PreviewPlayer _player;
+  final PlayerDeviceControls _device = PlayerDeviceControls();
   Timer? _hideTimer;
+  Timer? _hudTimer;
   bool _controlsVisible = true;
   bool _rotated = false;
+  bool _locked = false;
   double? _dragPositionMs;
+
+  PlayerSwipeDimmerKind _hudKind = PlayerSwipeDimmerKind.brightness;
+  bool _hudVisible = false;
+  double _swipeValue = -1;
+  double _swipePendingDy = 0;
+  bool _swipeWanted = false;
+  bool _keepScreenOn = false;
 
   @override
   void initState() {
     super.initState();
     _createPlayer();
+    _player.state.addListener(_syncKeepScreenOn);
     _enterFullscreen();
     WidgetsBinding.instance.addPostFrameCallback((_) => _initWithGuard());
   }
@@ -87,6 +99,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       useNetwork ? NetworkTarget(widget.source) : LocalTarget(widget.source),
       headers: widget.headers,
     );
+    _keepScreenOn = false;
   }
 
   Future<void> _initWithGuard() async {
@@ -114,9 +127,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   }
 
   Future<void> _retry() async {
+    _player.state.removeListener(_syncKeepScreenOn);
     await _player.dispose();
     if (!mounted) return;
     setState(_createPlayer);
+    _player.state.addListener(_syncKeepScreenOn);
     await _initWithGuard();
   }
 
@@ -144,12 +159,24 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _hudTimer?.cancel();
+    _player.state.removeListener(_syncKeepScreenOn);
     _player.dispose();
+    unawaited(_device.clearBrightnessOverride());
+    unawaited(_device.setKeepScreenOn(false));
     SystemChrome.setPreferredOrientations(const [
       DeviceOrientation.portraitUp,
     ]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
+  }
+
+  /// 播放中保持屏幕常亮，暂停或退出即释放。
+  void _syncKeepScreenOn() {
+    final playing = _player.state.value.isPlaying;
+    if (playing == _keepScreenOn) return;
+    _keepScreenOn = playing;
+    unawaited(_device.setKeepScreenOn(playing));
   }
 
   void _scheduleAutoHide() {
@@ -168,6 +195,76 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     } else {
       _hideTimer?.cancel();
     }
+  }
+
+  void _lock() {
+    _hideTimer?.cancel();
+    setState(() {
+      _locked = true;
+      _controlsVisible = false;
+    });
+  }
+
+  void _unlock() {
+    setState(() {
+      _locked = false;
+      _controlsVisible = true;
+    });
+    _scheduleAutoHide();
+  }
+
+  double get _screenHeight => MediaQuery.sizeOf(context).height;
+
+  Future<void> _beginVerticalSwipe(bool leftHalf) async {
+    final kind = leftHalf
+        ? PlayerSwipeDimmerKind.brightness
+        : PlayerSwipeDimmerKind.volume;
+    _hideTimer?.cancel();
+    _swipeWanted = true;
+    _hudKind = kind;
+    _swipeValue = -1;
+    _swipePendingDy = 0;
+    final value = leftHalf
+        ? await _device.getBrightness()
+        : await _device.getVolume();
+    if (!mounted || !_swipeWanted || _hudKind != kind) return;
+    final pending = _swipePendingDy;
+    _swipePendingDy = 0;
+    final next = (value - pending / _screenHeight).clamp(0.0, 1.0).toDouble();
+    _swipeValue = next;
+    _applySwipe(next);
+    setState(() => _hudVisible = true);
+  }
+
+  void _updateVerticalSwipe(double dy, bool leftHalf) {
+    if (!_swipeWanted) return;
+    if (_swipeValue < 0) {
+      _swipePendingDy += dy;
+      return;
+    }
+    final next = (_swipeValue - dy / _screenHeight).clamp(0.0, 1.0).toDouble();
+    if (next == _swipeValue) return;
+    _swipeValue = next;
+    _applySwipe(next);
+    setState(() {});
+  }
+
+  void _applySwipe(double value) {
+    if (_hudKind == PlayerSwipeDimmerKind.brightness) {
+      unawaited(_device.setBrightness(value));
+    } else {
+      unawaited(_device.setVolume(value));
+    }
+  }
+
+  void _endVerticalSwipe() {
+    if (!_swipeWanted) return;
+    _swipeWanted = false;
+    _hudTimer?.cancel();
+    _hudTimer = Timer(const Duration(milliseconds: 800), () {
+      if (mounted) setState(() => _hudVisible = false);
+    });
+    _scheduleAutoHide();
   }
 
   Future<void> _openExternal() async {
@@ -212,8 +309,6 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     }
   }
 
-  String _format(Duration d) => formatDuration(d.inMilliseconds / 1000.0);
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -225,8 +320,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             gestureKey: const Key('playerTapArea'),
             position: value.position,
             duration: value.duration,
-            enabled: value.initialized && value.duration > Duration.zero,
-            onTap: _toggleControls,
+            enabled:
+                !_locked && value.initialized && value.duration > Duration.zero,
+            onTap: _locked ? null : _toggleControls,
             onPreviewMsChanged: (ms) {
               setState(() => _dragPositionMs = ms);
               if (ms != null) {
@@ -240,6 +336,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               setState(() => _dragPositionMs = null);
               _scheduleAutoHide();
             },
+            onVerticalDragStart: _locked ? null : _beginVerticalSwipe,
+            onVerticalDragUpdate: _locked ? null : _updateVerticalSwipe,
+            onVerticalDragEnd: _locked ? null : _endVerticalSwipe,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -247,7 +346,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                   Positioned.fill(child: _player.buildView())
                 else
                   const PlayerLoadingView(),
-                if (value.initialized)
+                if (value.initialized && !_locked)
                   AnimatedOpacity(
                     key: const Key('playerControlsOverlay'),
                     duration: const Duration(milliseconds: 180),
@@ -255,9 +354,29 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        _buildGradient(),
+                        const PlayerGradientScrim(),
                         SafeArea(child: _buildOverlay(value)),
                       ],
+                    ),
+                  ),
+                if (_hudVisible)
+                  Center(
+                    child: PlayerSwipeHud(kind: _hudKind, value: _swipeValue),
+                  ),
+                if (_locked)
+                  Positioned(
+                    left: 16,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: PlayerIconButton(
+                        tooltip: '解锁',
+                        onPressed: _unlock,
+                        child: const AppIcon(
+                          AppIconKind.unlock,
+                          color: Colors.white70,
+                        ),
+                      ),
                     ),
                   ),
                 if (value.hasError)
@@ -275,199 +394,43 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     );
   }
 
-  Widget _buildGradient() {
-    return IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.black.withValues(alpha: 0.62),
-              Colors.transparent,
-              Colors.transparent,
-              Colors.black.withValues(alpha: 0.62),
-            ],
-            stops: const [0, 0.28, 0.68, 1],
-          ),
-        ),
-        child: const SizedBox.expand(),
-      ),
-    );
-  }
-
   Widget _buildOverlay(PreviewPlayerValue value) {
     return Column(
       children: [
-        _topBar(),
+        PlayerTopBar(
+          title: widget.title,
+          showActions: widget.onOpenExternal != null ||
+              widget.onShareFile != null ||
+              widget.downloadsController != null,
+          onBack: () => Navigator.of(context).maybePop(),
+          onOpenExternal: _openExternal,
+          onShare: _share,
+        ),
         const Spacer(),
-        _bottomBar(value),
+        PlayerBottomBar(
+          position: value.position,
+          duration: value.duration,
+          isPlaying: value.isPlaying,
+          playbackSpeed: value.playbackSpeed,
+          rotated: _rotated,
+          previewPositionMs: _dragPositionMs,
+          onPlayPause: () {
+            if (value.isPlaying) {
+              _player.pause();
+            } else {
+              _player.play();
+            }
+          },
+          onSeek: (pos) {
+            _player.seekTo(pos);
+            setState(() => _dragPositionMs = null);
+          },
+          onSpeedSelected: _player.setPlaybackSpeed,
+          onToggleOrientation: _toggleOrientation,
+          onLock: _lock,
+        ),
         const SizedBox(height: 6),
       ],
     );
-  }
-
-  Widget _topBar() {
-    return Row(
-      children: [
-        PlayerIconButton(
-          tooltip: '返回',
-          onPressed: () => Navigator.of(context).maybePop(),
-          child: const AppIcon(AppIconKind.back, color: Colors.white),
-        ),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(
-            widget.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            softWrap: false,
-            style: AppTypography.bodyMedium.copyWith(color: Colors.white),
-          ),
-        ),
-        const SizedBox(width: 8),
-        if (widget.onOpenExternal != null ||
-            widget.onShareFile != null ||
-            widget.downloadsController != null) ...[
-          PlayerIconButton(
-            tooltip: '外部打开',
-            onPressed: _openExternal,
-            child: const AppIcon(AppIconKind.externalOpen, color: Colors.white),
-          ),
-          PlayerIconButton(
-            tooltip: '分享',
-            onPressed: _share,
-            child: const AppIcon(AppIconKind.share, color: Colors.white),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _bottomBar(PreviewPlayerValue value) {
-    final positionMs = _dragPositionMs ??
-        value.position.inMilliseconds.toDouble();
-    final durationMs = value.duration.inMilliseconds.toDouble();
-    final progress = durationMs > 0 ? (positionMs / durationMs).clamp(0.0, 1.0) : 0.0;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
-        children: [
-          _playPauseButton(value),
-          const SizedBox(width: 4),
-          Text(
-            _format(Duration(milliseconds: positionMs.round())),
-            style: AppTypography.tabular(
-              AppTypography.metaMedium.copyWith(color: Colors.white),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 3,
-                activeTrackColor: Colors.white,
-                inactiveTrackColor: Colors.white30,
-                thumbColor: Colors.white,
-                thumbShape: const RoundSliderThumbShape(
-                  enabledThumbRadius: 7,
-                ),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-                overlayColor: Colors.white24,
-              ),
-              child: Slider(
-                value: progress,
-                onChanged: durationMs > 0
-                    ? (v) => setState(() => _dragPositionMs = v * durationMs)
-                    : null,
-                onChangeEnd: (v) {
-                  if (durationMs <= 0) return;
-                  _player.seekTo(Duration(milliseconds: (v * durationMs).round()));
-                  _dragPositionMs = null;
-                },
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            _format(value.duration),
-            style: AppTypography.tabular(
-              AppTypography.metaMedium.copyWith(color: Colors.white70),
-            ),
-          ),
-          const SizedBox(width: 4),
-          _speedButton(value),
-          PlayerIconButton(
-            tooltip: _rotated ? '竖屏' : '横屏',
-            onPressed: _toggleOrientation,
-            child: AppIcon(
-              _rotated ? AppIconKind.fullscreenExit : AppIconKind.fullscreen,
-              color: Colors.white,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _playPauseButton(PreviewPlayerValue value) {
-    final playing = value.isPlaying;
-    return IconButton(
-      onPressed: () {
-        if (playing) {
-          _player.pause();
-        } else {
-          _player.play();
-        }
-      },
-      iconSize: 40,
-      padding: const EdgeInsets.all(4),
-      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-      style: IconButton.styleFrom(foregroundColor: Colors.white),
-      icon: AppIcon(
-        playing ? AppIconKind.pause : AppIconKind.play,
-        size: 34,
-        color: Colors.white,
-      ),
-      tooltip: playing ? '暂停' : '播放',
-    );
-  }
-
-  Widget _speedButton(PreviewPlayerValue value) {
-    return PopupMenuButton<double>(
-      tooltip: '倍速',
-      color: const Color(0xFF1A1E24),
-      icon: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Text(
-          _speedLabel(value.playbackSpeed),
-          maxLines: 1,
-          softWrap: false,
-          style: AppTypography.bodyMedium.copyWith(color: Colors.white),
-        ),
-      ),
-      onSelected: (speed) => _player.setPlaybackSpeed(speed),
-      itemBuilder: (context) => _speeds.map((speed) {
-        return PopupMenuItem<double>(
-          height: 44,
-          value: speed,
-          child: Text(
-            _speedLabel(speed),
-            style: AppTypography.body.copyWith(
-              color: speed == value.playbackSpeed
-                  ? context.appColors.accent
-                  : Colors.white,
-            ),
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  String _speedLabel(double speed) {
-    final text = speed.toStringAsFixed(2);
-    final trimmed = text.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
-    return '${trimmed}x';
   }
 }

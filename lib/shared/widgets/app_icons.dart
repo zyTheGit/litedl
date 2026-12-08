@@ -25,6 +25,9 @@ enum AppIconKind {
   ban,
   clock,
   network,
+  lock,
+  unlock,
+  brightness,
 }
 
 class AppIcon extends StatelessWidget {
@@ -307,6 +310,51 @@ class _AppIconPainter extends CustomPainter {
           false,
           stroke,
         );
+      case AppIconKind.lock:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(5 * s, 10 * s, 14 * s, 10 * s),
+            Radius.circular(2 * s),
+          ),
+          stroke,
+        );
+        canvas.drawArc(
+          Rect.fromCircle(center: Offset(12 * s, 10 * s), radius: 4 * s),
+          3.14159,
+          3.14159,
+          false,
+          stroke,
+        );
+        canvas.drawCircle(Offset(12 * s, 15 * s), 1.3 * s, fill);
+      case AppIconKind.unlock:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(5 * s, 10 * s, 14 * s, 10 * s),
+            Radius.circular(2 * s),
+          ),
+          stroke,
+        );
+        final shackle = Path()
+          ..moveTo(8 * s, 10 * s)
+          ..lineTo(8 * s, 7.5 * s)
+          ..arcToPoint(
+            Offset(16 * s, 7.5 * s),
+            radius: Radius.circular(4 * s),
+          );
+        canvas.drawPath(shackle, stroke);
+        canvas.drawCircle(Offset(12 * s, 15 * s), 1.3 * s, fill);
+      case AppIconKind.brightness:
+        canvas.drawCircle(Offset(12 * s, 12 * s), 4 * s, stroke);
+        for (final angle in [0, 45, 90, 135, 180, 225, 270, 315]) {
+          final rad = angle * 3.14159265 / 180.0;
+          final cosA = _cos(rad);
+          final sinA = _sin(rad);
+          canvas.drawLine(
+            Offset((12 + 7 * cosA) * s, (12 + 7 * sinA) * s),
+            Offset((12 + 9.6 * cosA) * s, (12 + 9.6 * sinA) * s),
+            stroke,
+          );
+        }
     }
   }
 

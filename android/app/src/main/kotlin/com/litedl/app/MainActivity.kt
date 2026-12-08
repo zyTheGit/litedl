@@ -103,6 +103,8 @@ class MainActivity : FlutterActivity() {
                 handleMethodCall(engine, call, result)
             }
 
+        PlayerControlChannel(this, flutterEngine)
+
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
