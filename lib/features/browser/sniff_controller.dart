@@ -91,6 +91,7 @@ class SniffController extends ChangeNotifier {
   void capture({
     required String url,
     String pageTitle = '',
+    String pageName = '',
     Map<String, String> headers = const {},
     String? mimeType,
     String? sourceType,
@@ -108,10 +109,12 @@ class SniffController extends ChangeNotifier {
     if (existingIdx != null) {
       final old = _items[existingIdx];
       final needsUpdate = pageTitle.isNotEmpty && pageTitle != old.pageTitle ||
+          pageName.isNotEmpty && pageName != old.pageName ||
           headers.isNotEmpty;
       if (needsUpdate) {
         _items[existingIdx] = old.copyWith(
           pageTitle: pageTitle.isNotEmpty ? pageTitle : old.pageTitle,
+          pageName: pageName.isNotEmpty ? pageName : old.pageName,
           headers: headers.isNotEmpty ? headers : old.headers,
         );
         _itemsRevision++;
@@ -123,6 +126,7 @@ class SniffController extends ChangeNotifier {
       id: 'sniff_${DateTime.now().microsecondsSinceEpoch}_${_items.length}',
       url: url,
       pageTitle: pageTitle,
+      pageName: pageName,
       sourceType: sourceType ?? inferSourceTypeFromUrl(url),
       headers: headers,
       probing: true,
@@ -150,6 +154,25 @@ class SniffController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 页面标题晚于资源捕获到达：补齐同一来源页下已捕获条目的真实标题。
+  void updatePageTitle(String url, String title) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty || _items.isEmpty) return;
+    final norm = SniffFilterPipeline.normalizeUrl(url);
+    var changed = false;
+    for (var i = 0; i < _items.length; i++) {
+      final item = _items[i];
+      if (item.pageName == trimmed) continue;
+      if (SniffFilterPipeline.normalizeUrl(item.pageTitle) != norm) continue;
+      _items[i] = item.copyWith(pageName: trimmed);
+      changed = true;
+    }
+    if (changed) {
+      _itemsRevision++;
+      notifyListeners();
+    }
+  }
+
   void clearAll() {
     if (_items.isEmpty && _probeQueue.isEmpty && _activeProbes == 0) return;
     _generation++;
@@ -157,6 +180,43 @@ class SniffController extends ChangeNotifier {
     _itemsRevision++;
     _indexByNormalized.clear();
     _probeQueue.clear();
+    notifyListeners();
+  }
+
+  /// 新页面开始加载：清空上一页候选，但保留 URL 与新页面一致的条目。
+  ///
+  /// 主框架本身就是媒体时（直链 m3u8/mp4），WebView 的拦截回调可能早于
+  /// onLoadStart；若无条件清空会把刚到的新页面条目误删。保留的条目作废在途
+  /// 探测后重新排队，保证探测结果仍能回写。
+  void startPage(String url) {
+    final norm = SniffFilterPipeline.normalizeUrl(url);
+    final kept = <SniffItem>[];
+    for (final item in _items) {
+      if (SniffFilterPipeline.normalizeUrl(item.url) != norm) continue;
+      kept.add(SniffItem(
+        id: item.id,
+        url: item.url,
+        pageTitle: item.pageTitle,
+        pageName: item.pageName,
+        sourceType: item.sourceType,
+        headers: item.headers,
+        probing: true,
+        capturedAt: item.capturedAt,
+      ));
+    }
+    _generation++;
+    _items
+      ..clear()
+      ..addAll(kept);
+    _indexByNormalized.clear();
+    for (var i = 0; i < _items.length; i++) {
+      _indexByNormalized[SniffFilterPipeline.normalizeUrl(_items[i].url)] = i;
+    }
+    _probeQueue.clear();
+    for (var i = 0; i < _items.length; i++) {
+      _scheduleProbe(i);
+    }
+    _itemsRevision++;
     notifyListeners();
   }
 
@@ -198,7 +258,9 @@ class SniffController extends ChangeNotifier {
       _itemsRevision++;
     } finally {
       _activeProbes--;
-      if (generation == _generation && _probeQueue.isNotEmpty) {
+      // 不按 generation 拦队列：换页时旧探测仍在飞行，新页面保留条目的
+      // 重探测可能排在它们后面，须由先完成的旧探测接力启动。
+      if (!_disposed && _probeQueue.isNotEmpty) {
         _startProbe(_probeQueue.removeAt(0));
       }
       _recomputeRecommendation();

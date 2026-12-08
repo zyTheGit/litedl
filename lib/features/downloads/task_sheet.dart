@@ -288,7 +288,7 @@ class _TaskSheetState extends State<TaskSheet> {
       if (!mounted) return;
       setState(() {
         _probing = false;
-        _errorMsg = e.toString().replaceFirst('PlatformException(', '').replaceAll(')', '');
+        _errorMsg = e is PlatformException ? (e.message ?? e.code) : e.toString();
       });
     }
   }

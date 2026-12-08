@@ -13,6 +13,7 @@ class BrowserCaptureHandlers {
   BrowserCaptureHandlers({
     required this.bridge,
     required this.currentUrl,
+    required this.currentTitle,
     required this.headers,
     required this.userAgent,
   });
@@ -28,6 +29,9 @@ class BrowserCaptureHandlers {
   /// 回调取当前地址作为 `pageTitle`（嗅探项的来源页），保持惰性求值。
   final String Function() currentUrl;
 
+  /// 当前页面真实标题（加载完成前为空），用于列表展示与关键字搜索。
+  final String Function() currentTitle;
+
   /// JS Hook 上报的参数是 `List<dynamic>`，格式见 [SniffJsHook.handlerName]。
   /// `type == 'video'` 表示来源是 `<video>/<source>` 的 `src`（可信元素上下文）。
   void onJsMessage(List<dynamic> arguments) {
@@ -37,6 +41,7 @@ class BrowserCaptureHandlers {
     bridge.recordJs(
       url: map['url']?.toString() ?? '',
       pageTitle: currentUrl(),
+      pageName: currentTitle(),
       mimeType: map['mime']?.toString(),
       fromMediaElement: kind == 'video',
       headers: _stringHeaders(map['headers']),
@@ -48,6 +53,7 @@ class BrowserCaptureHandlers {
     bridge.recordNative(
       url: request.url.toString(),
       pageTitle: currentUrl(),
+      pageName: currentTitle(),
       mimeType: request.headers?['Content-Type'],
       referer: request.headers?['Referer'],
       headers: _stringHeaders(request.headers),
@@ -62,6 +68,7 @@ class BrowserCaptureHandlers {
     bridge.recordNative(
       url: request.url.toString(),
       pageTitle: currentUrl(),
+      pageName: currentTitle(),
       mimeType: request.headers?['Content-Type'] ?? headers['Content-Type'],
       headers: headers,
     );
@@ -83,6 +90,7 @@ class BrowserCaptureHandlers {
       bridge.recordNative(
         url: url,
         pageTitle: currentUrl(),
+        pageName: currentTitle(),
         mimeType: mime,
         headers: existing,
       );
@@ -92,6 +100,7 @@ class BrowserCaptureHandlers {
     bridge.recordNative(
       url: url,
       pageTitle: currentUrl(),
+      pageName: currentTitle(),
       mimeType: mime ?? merged['Content-Type'],
       headers: merged,
     );
@@ -105,6 +114,7 @@ class BrowserCaptureHandlers {
     bridge.recordJs(
       url: map['url']?.toString() ?? '',
       pageTitle: currentUrl(),
+      pageName: currentTitle(),
       mimeType: map['mime']?.toString(),
       fromMediaElement: kind == 'video',
       headers: {..._stringHeaders(map['headers']), ...extra},

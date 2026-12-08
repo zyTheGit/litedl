@@ -1,12 +1,17 @@
 import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/features/browser/sniff_media_rules.dart';
 
-/// 过滤计算结果：可见列表 + 被规则隐藏的数量。
+/// 过滤计算结果：可见列表 + 被规则隐藏的数量 + 被判定为无效流而隐藏的数量。
 class SniffFilterResult {
-  const SniffFilterResult({required this.visible, required this.filteredCount});
+  const SniffFilterResult({
+    required this.visible,
+    required this.filteredCount,
+    this.invalidCount = 0,
+  });
 
   final List<SniffItem> visible;
   final int filteredCount;
+  final int invalidCount;
 }
 
 /// 纯 Dart 关键字过滤管道（无状态、可单测）：
@@ -32,12 +37,31 @@ class SniffFilterPipeline {
   static bool isSegmentUrl(String url) =>
       SniffMediaRules.segmentExtensions.contains(SniffMediaRules.extensionOf(url));
 
-  static bool _matches(SniffItem item, String keyword) {
-    final k = keyword.toLowerCase();
-    return item.url.toLowerCase().contains(k) ||
-        item.pageTitle.toLowerCase().contains(k) ||
-        item.fileName.toLowerCase().contains(k);
+  /// 探测失败、DRM 或加密的流无法正常下载，直接视为无效并不再展示。
+  static bool isInvalid(SniffItem item) {
+    if (item.probing) return false;
+    if (item.probeError != null) return true;
+    final summary = item.summary;
+    return summary != null && (summary.isDrm || summary.isEncrypted);
   }
+
+  /// 可搜索文本：原始/解码后的 URL、解码文件名、来源页地址与真实标题。
+  static String _haystack(SniffItem item) {
+    final decodedUrl = _decode(item.url);
+    return '${item.url}\n$decodedUrl\n${item.fileName}\n${item.pageTitle}\n${item.pageName}'
+        .toLowerCase();
+  }
+
+  static String _decode(String value) {
+    try {
+      return Uri.decodeFull(value);
+    } catch (_) {
+      return value;
+    }
+  }
+
+  static bool _matches(SniffItem item, String keyword) =>
+      _haystack(item).contains(keyword.toLowerCase());
 
   static SniffFilterResult filter({
     required List<SniffItem> items,
@@ -56,8 +80,14 @@ class SniffFilterPipeline {
     final trimmedSearch = search.trim().toLowerCase();
 
     var filteredCount = 0;
+    var invalidCount = 0;
     final visible = <SniffItem>[];
     for (final item in items) {
+      // 第零步：无效/不完整流（探测失败、DRM、加密）直接隐藏，规则与搜索都不再作用。
+      if (isInvalid(item)) {
+        invalidCount++;
+        continue;
+      }
       // 第一步：启用的黑名单
       if (activeBlack.isNotEmpty && activeBlack.any((k) => _matches(item, k))) {
         filteredCount++;
@@ -69,14 +99,13 @@ class SniffFilterPipeline {
         continue;
       }
       // 第三步：顶部实时搜索
-      if (trimmedSearch.isNotEmpty) {
-        final hit = item.url.toLowerCase().contains(trimmedSearch) ||
-            item.pageTitle.toLowerCase().contains(trimmedSearch) ||
-            item.fileName.toLowerCase().contains(trimmedSearch);
-        if (!hit) continue;
-      }
+      if (trimmedSearch.isNotEmpty && !_matches(item, trimmedSearch)) continue;
       visible.add(item);
     }
-    return SniffFilterResult(visible: visible, filteredCount: filteredCount);
+    return SniffFilterResult(
+      visible: visible,
+      filteredCount: filteredCount,
+      invalidCount: invalidCount,
+    );
   }
 }

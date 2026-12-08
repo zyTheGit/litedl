@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:litedl/core/gateway/download_engine_gateway.dart';
+import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/core/storage/app_settings_store.dart';
 import 'package:litedl/features/browser/sniff_capture_bridge.dart';
 import 'package:litedl/features/browser/sniff_controller.dart';
@@ -10,8 +11,27 @@ import 'package:litedl/features/browser/sniff_media_rules.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 只用于构造 [DownloadsController]（黑白名单来源），探测调用一律不需要。
+/// 探测返回有效摘要，保证准入用例的条目不会被当作无效流过滤。
 class _StubGateway implements DownloadEngineGateway {
+  @override
+  Future<SniffSummary> probeSniffSummary(
+    String url, {
+    Map<String, String> headers = const {},
+  }) async =>
+      SniffSummary(
+        sourceUrl: url,
+        sourceType: SourceType.m3u8,
+        isLive: false,
+        isDrm: false,
+        durationSec: 60,
+        totalBytes: 1024,
+        supportsRange: true,
+        qualityLabel: '1080p',
+        codecLabel: 'H.264',
+        multiVariant: false,
+        isEncrypted: false,
+      );
+
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnimplementedError('stub gateway');

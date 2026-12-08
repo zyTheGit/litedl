@@ -86,13 +86,13 @@ class _SniffDrawerPanelState extends State<SniffDrawerPanel> {
                     ),
                   ),
                 ),
-              if (filteredCount > 0)
+              if (filteredCount + filtered.invalidCount > 0)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      '已按规则过滤 $filteredCount 条',
+                      '已过滤 ${filteredCount + filtered.invalidCount} 条',
                       style: AppTypography.meta.copyWith(color: colors.textMuted),
                     ),
                   ),

@@ -1,12 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:litedl/core/models/browser_history_entry.dart';
 
-/// 浏览记录的内存模型：去重、置顶、限长，全部与 Flutter 无关，便于单测。
+/// 浏览记录的内存模型：去重、置顶、限长，便于单测。
 ///
 /// 规则：
 /// - 只收 `http/https`（`about:blank`、`data:`、`file:` 不入库）；
 /// - 同一 URL 再次访问只保留一条，并提到最前、刷新访问时间；
 /// - 超过 [maxEntries] 从尾部丢弃最旧记录。
-class BrowserHistoryLog {
+///
+/// 本身是 [ChangeNotifier]：内容变化既落盘也通知界面，避免清空后计数滞后。
+class BrowserHistoryLog extends ChangeNotifier {
   BrowserHistoryLog({
     this.maxEntries = defaultMaxEntries,
     Iterable<BrowserHistoryEntry> initial = const [],
@@ -94,7 +97,10 @@ class BrowserHistoryLog {
     return true;
   }
 
-  void _notifyChanged() => onChanged?.call(entries);
+  void _notifyChanged() {
+    onChanged?.call(entries);
+    notifyListeners();
+  }
 
   /// 只放行网页地址，避免把空文档/本地文件塞进历史。
   static String? normalizeUrl(String raw) {

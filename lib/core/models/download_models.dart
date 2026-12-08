@@ -362,6 +362,7 @@ class SniffItem {
     required this.headers,
     required this.probing,
     required this.capturedAt,
+    this.pageName = '',
     this.sourceType,
     this.summary,
     this.probeError,
@@ -371,8 +372,11 @@ class SniffItem {
   final String id;
   final String url;
 
-  /// 捕获时的网页标题（用于列表展示来源）。
+  /// 捕获时的来源页地址。
   final String pageTitle;
+
+  /// 来源页的真实标题（晚于捕获到达，由页面加载完成后回填）。
+  final String pageName;
 
   /// 从 URL 推断的候选来源类型（`M3U8`/`MP4`/`MKV`，可为空待探测）。
   final String? sourceType;
@@ -389,11 +393,21 @@ class SniffItem {
   String get fileName {
     final path = url.split('?').first.split('#').first;
     final seg = path.split('/').where((e) => e.isNotEmpty).toList();
-    return seg.isEmpty ? url : seg.last;
+    return _decode(seg.isEmpty ? url : seg.last);
+  }
+
+  /// URL 中的中文/空格多以百分号编码出现，解码后才可按关键字搜索与展示。
+  static String _decode(String raw) {
+    try {
+      return Uri.decodeComponent(raw);
+    } catch (_) {
+      return raw;
+    }
   }
 
   SniffItem copyWith({
     String? pageTitle,
+    String? pageName,
     Map<String, String>? headers,
     SniffSummary? summary,
     bool? probing,
@@ -404,6 +418,7 @@ class SniffItem {
       id: id,
       url: url,
       pageTitle: pageTitle ?? this.pageTitle,
+      pageName: pageName ?? this.pageName,
       sourceType: sourceType,
       headers: headers ?? this.headers,
       summary: summary ?? this.summary,

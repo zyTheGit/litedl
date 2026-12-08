@@ -6,7 +6,6 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:litedl/features/browser/browser_back_policy.dart';
 import 'package:litedl/features/browser/browser_capture_handlers.dart';
 import 'package:litedl/features/browser/browser_constants.dart';
-import 'package:litedl/core/storage/browser_history_log.dart';
 import 'package:litedl/features/browser/browser_empty_state.dart';
 import 'package:litedl/features/browser/browser_history_sheet.dart';
 import 'package:litedl/features/browser/browser_lifecycle_guard.dart';
@@ -21,6 +20,7 @@ import 'package:litedl/features/browser/sniff_debug_page.dart';
 import 'package:litedl/features/browser/sniff_drawer.dart';
 import 'package:litedl/features/browser/sniff_header_augmenter.dart';
 import 'package:litedl/features/browser/sniff_js_hook.dart';
+import 'package:litedl/features/browser/sniff_page_session.dart';
 import 'package:litedl/features/browser/url_input_normalizer.dart';
 import 'package:litedl/features/browser/webview_unavailable.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
@@ -60,8 +60,8 @@ class _BrowserPageState extends State<BrowserPage> {
   late final BrowserNavigationGate _navGate;
   late final BrowserLifecycleGuard _lifecycle;
 
-  /// 浏览记录与设置页共用 [DownloadsController] 里同一份日志，方便统一清空。
-  BrowserHistoryLog get _history => widget.controller.browserHistory;
+  /// 浏览记录与设置页共用 [DownloadsController] 里同一份日志；页面生命周期收口在 session。
+  late final SniffPageSession _session;
 
   InAppWebViewController? _web;
   BrowserPullRefresh? _pullRefresh;
@@ -85,10 +85,12 @@ class _BrowserPageState extends State<BrowserPage> {
     _debugLog = SniffDebugLog();
     _sniff = SniffController(gateway: widget.controller.gateway, downloads: widget.controller);
     _bridge = SniffCaptureBridge(sniff: _sniff, log: _debugLog);
+    _session = SniffPageSession(sniff: _sniff, history: widget.controller.browserHistory);
     _headers = SniffHeaderAugmenter();
     _capture = BrowserCaptureHandlers(
       bridge: _bridge,
       currentUrl: () => _currentUrl,
+      currentTitle: () => _session.pageTitle,
       headers: _headers,
       userAgent: () => _desktopUaEnabled ? kDesktopUserAgent : kMobileUserAgent,
     );
@@ -157,8 +159,7 @@ class _BrowserPageState extends State<BrowserPage> {
 
   /// 历史栈变化后刷新前进/后退可用性；顶栏置灰与系统返回决策都依赖它。
   Future<void> _refreshHistory(InAppWebViewController web) async {
-    final back = await web.canGoBack();
-    final forward = await web.canGoForward();
+    final back = await web.canGoBack(), forward = await web.canGoForward();
     if (!mounted || (back == _canGoBack && forward == _canGoForward)) return;
     setState(() { _canGoBack = back; _canGoForward = forward; });
   }
@@ -214,6 +215,7 @@ class _BrowserPageState extends State<BrowserPage> {
   /// 关闭当前页面：卸载 WebView 实例（释放内存并停止加载、历史栈归零），回到空态引导。
   void _closePage() {
     _lifecycle.reset();
+    _session.onPageClosed();
     _loadSeq++;
     _pullRefresh?.endRefreshing();
     _urlController.clear();
@@ -224,7 +226,7 @@ class _BrowserPageState extends State<BrowserPage> {
     });
   }
 
-  void _openHistory() => unawaited(showBrowserHistorySheet(context, history: _history, onOpen: _openUrl));
+  void _openHistory() => unawaited(showBrowserHistorySheet(context, history: _session.history, onOpen: _openUrl));
 
   Future<void> _toggleUa() async {
     final next = !_desktopUaEnabled;
@@ -315,9 +317,9 @@ class _BrowserPageState extends State<BrowserPage> {
   Widget _buildWebView() {
     if (!_webMounted) {
       return ListenableBuilder(
-        listenable: widget.controller,
+        listenable: Listenable.merge([widget.controller, _session.history]),
         builder: (_, _) => BrowserEmptyState(
-          historyCount: _history.length,
+          historyCount: _session.history.length,
           onFocusUrlBar: _urlFocus.requestFocus,
           onOpenHistory: _openHistory,
         ),
@@ -359,17 +361,15 @@ class _BrowserPageState extends State<BrowserPage> {
         });
         _syncUrlBar(target);
         _bridge.recordSystem('开始加载 ${SniffCaptureBridge.shortenUrl(_currentUrl)}');
-        _history.record(target); // 只收 http/https，`about:blank` 等空文档在 log 内部被丢弃。
+        _session.onMainFrameStarted(target); // 新页面/刷新即清空上一页候选
       },
       onLoadStop: (controller, url) async {
         if (_ignoreBlank(url)) return;
         _finishLoading();
         if (!mounted) return;
-        _bridge.recordSystem('加载完成');
-        _refreshHistory(controller);
-        // 标题晚于 onLoadStart 才拿到，回填到刚记录的那条历史上。
-        final title = await controller.getTitle();
-        if (title != null && title.isNotEmpty) _history.updateTitle(url?.toString() ?? _currentUrl, title);
+        _bridge.recordSystem('加载完成'); _refreshHistory(controller);
+        // 标题晚于 onLoadStart 才拿到，回填到访问历史与已捕获条目。
+        _session.onTitleResolved(url?.toString() ?? _currentUrl, await controller.getTitle());
       },
       onProgressChanged: (controller, progress) {
         if (progress >= 100) _finishLoading();
@@ -387,7 +387,7 @@ class _BrowserPageState extends State<BrowserPage> {
         if (next.isEmpty || next == _currentUrl) return;
         setState(() => _currentUrl = next);
         _syncUrlBar(next);
-        if (isReload != true) _history.record(next); // 同页刷新不算新访问；SPA 路由算。
+        if (isReload != true) _session.onInPageVisit(next); // 同页刷新不算新访问；SPA 路由算。
       },
       shouldInterceptRequest: (controller, request) async {
         await _capture.handleNativeCapture(request);

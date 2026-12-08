@@ -113,6 +113,12 @@ class _PlayerSwipeSeekLayerState extends State<PlayerSwipeSeekLayer> {
           onHorizontalDragUpdate: (d) => _onDragUpdate(d, width),
           onHorizontalDragEnd: (_) => _onDragEnd(width),
           onHorizontalDragCancel: _onDragCancel,
+          // 显式注册纵向手势参与竞技场：否则斜向滑动会先满足横向阈值被判成
+          // 拖动进度，纵向滑动（亮度/音量，后续接入）也会误触发 seek。
+          onVerticalDragStart: (_) {},
+          onVerticalDragUpdate: (_) {},
+          onVerticalDragEnd: (_) {},
+          onVerticalDragCancel: () {},
           child: Stack(
             fit: StackFit.expand,
             children: [

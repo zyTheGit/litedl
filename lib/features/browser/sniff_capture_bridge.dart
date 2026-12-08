@@ -22,6 +22,7 @@ class SniffCaptureBridge {
   void recordNative({
     required String url,
     required String pageTitle,
+    String pageName = '',
     String? mimeType,
     String? referer,
     Map<String, String> headers = const {},
@@ -36,6 +37,7 @@ class SniffCaptureBridge {
       sniff.capture(
         url: url,
         pageTitle: pageTitle,
+        pageName: pageName,
         mimeType: mimeType,
         headers: merged,
       );
@@ -53,6 +55,7 @@ class SniffCaptureBridge {
   void recordJs({
     required String url,
     required String pageTitle,
+    String pageName = '',
     String? mimeType,
     bool fromMediaElement = false,
     Map<String, String> headers = const {},
@@ -73,6 +76,7 @@ class SniffCaptureBridge {
     sniff.capture(
       url: url,
       pageTitle: pageTitle,
+      pageName: pageName,
       mimeType: mimeType,
       headers: headers,
       fromMediaElement: fromMediaElement,

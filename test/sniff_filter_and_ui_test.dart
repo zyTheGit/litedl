@@ -301,15 +301,14 @@ void main() {
       expect(recommended.first.url, 'https://a.com/8.m3u8');
     });
 
-    test('探测失败置 probeError 且不阻塞其他项', () async {
+    test('探测失败标记为无效并从可见列表过滤', () async {
       final gateway = _FakeGateway(throwOnProbe: true);
       final downloads = await _makeDownloads(gateway);
       final controller = SniffController(gateway: gateway, downloads: downloads);
       controller.capture(url: 'https://a.com/ok.m3u8');
       await Future<void>.delayed(Duration.zero);
-      expect(controller.visibleItems.length, 1);
-      expect(controller.visibleItems.first.probeError, isNotNull);
-      expect(controller.visibleItems.first.probing, isFalse);
+      expect(controller.visibleItems, isEmpty);
+      expect(controller.filterResult.invalidCount, 1);
     });
 
     test('clearAll 清空候选列表', () async {

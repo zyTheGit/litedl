@@ -22,6 +22,7 @@ class SniffItemRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final summary = item.summary;
+    final source = item.pageName.isNotEmpty ? item.pageName : item.pageTitle;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -32,10 +33,10 @@ class SniffItemRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _titleRow(colors),
-                if (item.pageTitle.isNotEmpty) ...[
+                if (source.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(
-                    item.pageTitle,
+                    source,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.meta.copyWith(color: colors.textMuted),

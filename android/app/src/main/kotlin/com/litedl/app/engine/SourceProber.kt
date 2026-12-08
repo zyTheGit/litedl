@@ -32,10 +32,7 @@ class SourceProber(
             return probeM3u8(headInfo.finalUrl, headers, preferH265)
         }
 
-        val resolvedType = when {
-            contentType.contains("matroska") || guessedType == SourceType.MKV -> SourceType.MKV
-            else -> SourceType.MP4
-        }
+        val resolvedType = resolveDirectSourceType(headInfo, headers)
 
         val suggestedName = sanitizeBaseName(
             headInfo.dispositionFileName ?: extractFileNameFromUrl(headInfo.finalUrl)
@@ -112,10 +109,14 @@ class SourceProber(
         preferH265: Boolean
     ): ProbeResult {
         val (finalUrl, text) = fetchText(url, headers)
+        if (!text.trimStart().startsWith("#EXTM3U", ignoreCase = true)) {
+            throw IOException("链接不是有效的 HLS 播放列表")
+        }
         val suggestedName = sanitizeBaseName(extractFileNameFromUrl(finalUrl))
 
         if (isMasterPlaylist(text)) {
             val variants = parseMasterVariants(finalUrl, text, preferH265)
+            if (variants.isEmpty()) throw IOException("HLS 主清单中没有可用码流")
             val firstVariant = variants.firstOrNull()
             var isLive = false
             var isDrm = false
@@ -167,6 +168,7 @@ class SourceProber(
         }
 
         val media = parseMediaPlaylistText(finalUrl, text)
+        if (media.segments.isEmpty()) throw IOException("HLS 清单中没有可下载分片")
         val singleVariant = VideoVariant(
             url = finalUrl,
             qualityLabel = "默认画质",
@@ -349,6 +351,115 @@ class SourceProber(
                 dispositionFileName = parseContentDispositionFileName(resp.header("Content-Disposition"))
             )
         }
+    }
+
+    /// 直链类型判定：明确非视频的 Content-Type 直接拒绝；缺失/通用类型时抽样魔数，
+    /// 结合 URL 后缀兜底，避免把网页、音频、图片当成视频下载。
+    private fun resolveDirectSourceType(
+        info: DirectHeadInfo,
+        headers: Map<String, String>
+    ): SourceType {
+        val contentType = info.contentType.substringBefore(';').trim().lowercase()
+        // 通用/文本类型不足以判定，交给抽样魔数；其余非视频类型直接拒绝。
+        val generic = contentType.isEmpty() ||
+            contentType == "application/octet-stream" ||
+            contentType == "binary/octet-stream" ||
+            contentType == "text/plain"
+        if (!generic && (isClearlyNonVideo(contentType) || !isKnownVideoType(contentType))) {
+            throw IOException("链接不是视频文件（Content-Type: $contentType）")
+        }
+        if (!generic) {
+            return when {
+                contentType.contains("matroska") ||
+                    guessSourceTypeFromUrl(info.finalUrl) == SourceType.MKV -> SourceType.MKV
+                else -> SourceType.MP4
+            }
+        }
+        val sample = sampleHeadBytes(info.finalUrl, headers)
+        if (sample != null && looksLikeTextPayload(sample)) {
+            throw IOException("链接返回了网页或文本内容，已跳过")
+        }
+        if (sample == null || !looksLikeVideoBytes(sample)) {
+            if (!hasVideoExtension(info.finalUrl)) throw IOException("无法确认该链接是视频文件，已跳过")
+        } else if (isMatroskaBytes(sample)) {
+            return SourceType.MKV
+        }
+        return guessSourceTypeFromUrl(info.finalUrl)
+    }
+
+    private fun isClearlyNonVideo(contentType: String): Boolean =
+        contentType.startsWith("text/") ||
+            contentType.startsWith("image/") ||
+            contentType.startsWith("audio/") ||
+            contentType.startsWith("multipart/") ||
+            contentType.startsWith("font/") ||
+            contentType.startsWith("application/json") ||
+            contentType.startsWith("application/javascript") ||
+            contentType.startsWith("application/xml") ||
+            contentType.startsWith("application/xhtml") ||
+            contentType == "application/pdf" ||
+            contentType == "application/zip"
+
+    private fun isKnownVideoType(contentType: String): Boolean =
+        contentType.startsWith("video/") ||
+            contentType == "application/mp4" ||
+            contentType == "application/x-matroska" ||
+            contentType == "application/vnd.rn-realmedia"
+
+    private fun hasVideoExtension(url: String): Boolean {
+        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        val ext = path.substringAfterLast('.', "")
+        return ext in setOf("mp4", "m4v", "mov", "mkv", "webm", "flv", "ts", "avi")
+    }
+
+    /// 只读取 32 字节头部；服务端忽略 Range 返回整文件时也不会把内容读进内存。
+    private fun sampleHeadBytes(url: String, headers: Map<String, String>): ByteArray? {
+        val req = buildRequest(url, headers)
+            .addHeader("Range", "bytes=0-31")
+            .get()
+            .build()
+        return runCatching {
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful && resp.code != 206) return@use null
+                val input = resp.body?.byteStream() ?: return@use null
+                val buffer = ByteArray(32)
+                var read = 0
+                while (read < buffer.size) {
+                    val n = input.read(buffer, read, buffer.size - read)
+                    if (n <= 0) break
+                    read += n
+                }
+                if (read <= 0) null else buffer.copyOf(read)
+            }
+        }.getOrNull()
+    }
+
+    private fun looksLikeVideoBytes(bytes: ByteArray): Boolean {
+        if (bytes.isEmpty()) return false
+        val isFtyp = bytes.size >= 8 &&
+            bytes[4] == 'f'.code.toByte() && bytes[5] == 't'.code.toByte() &&
+            bytes[6] == 'y'.code.toByte() && bytes[7] == 'p'.code.toByte()
+        val isFlv = bytes.size >= 3 &&
+            bytes[0] == 'F'.code.toByte() && bytes[1] == 'L'.code.toByte() &&
+            bytes[2] == 'V'.code.toByte()
+        val isTs = bytes[0] == 0x47.toByte() &&
+            (bytes.size < 2 || (bytes[1].toInt() and 0x80) == 0)
+        val isAvi = bytes.size >= 12 &&
+            bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'A'.code.toByte() && bytes[9] == 'V'.code.toByte() &&
+            bytes[10] == 'I'.code.toByte()
+        return isFtyp || isFlv || isTs || isAvi || isMatroskaBytes(bytes)
+    }
+
+    private fun isMatroskaBytes(bytes: ByteArray): Boolean = bytes.size >= 4 &&
+        bytes[0] == 0x1A.toByte() && bytes[1] == 0x45.toByte() &&
+        bytes[2] == 0xDF.toByte() && bytes[3] == 0xA3.toByte()
+
+    private fun looksLikeTextPayload(bytes: ByteArray): Boolean {
+        val first = bytes.firstOrNull { !it.toInt().toChar().isWhitespace() } ?: return false
+        val ch = first.toInt().toChar()
+        return ch == '<' || ch == '{' || ch == '['
     }
 
     private fun fetchText(url: String, headers: Map<String, String>): Pair<String, String> {

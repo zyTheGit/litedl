@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 
 class SourceProberTest {
     private lateinit var server: MockWebServer
@@ -147,5 +148,95 @@ class SourceProberTest {
         assertEquals(10485760L, result.totalBytes)
         assertTrue(result.supportsRange)
         assertEquals("demo_clip", result.suggestedName)
+    }
+
+    @Test
+    fun `direct html page and audio file are rejected`() {
+        fun getOnly(contentType: String, payload: String) = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.method == "HEAD") MockResponse().setResponseCode(405)
+                else MockResponse().setResponseCode(200)
+                    .setHeader("Content-Type", contentType)
+                    .setBody(payload)
+        }
+
+        server.dispatcher = getOnly("text/html; charset=utf-8", "<html>登录后观看</html>")
+        assertTrue(expectProbeFailure(server.url("/watch/123").toString())
+            .message!!.contains("Content-Type"))
+
+        server.dispatcher = getOnly("audio/mpeg", "ID3")
+        assertTrue(expectProbeFailure(server.url("/song.mp3").toString())
+            .message!!.contains("Content-Type"))
+    }
+
+    @Test
+    fun `invalid HLS playlists are rejected`() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                when (request.path) {
+                    "/fake.m3u8" -> MockResponse().setResponseCode(200)
+                        .setHeader("Content-Type", "text/html")
+                        .setBody("<html>404 page</html>")
+                    "/empty.m3u8" -> MockResponse().setResponseCode(200)
+                        .setBody("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-ENDLIST")
+                    "/no-variant.m3u8" -> MockResponse().setResponseCode(200)
+                        .setBody("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000")
+                    else -> MockResponse().setResponseCode(404)
+                }
+        }
+
+        assertTrue(expectProbeFailure(server.url("/fake.m3u8").toString())
+            .message!!.contains("HLS"))
+        assertTrue(expectProbeFailure(server.url("/empty.m3u8").toString())
+            .message!!.contains("分片"))
+        assertTrue(expectProbeFailure(server.url("/no-variant.m3u8").toString())
+            .message!!.contains("码流"))
+    }
+
+    @Test
+    fun `octet stream is accepted only when body magic looks like video`() {
+        fun bodyResponse(payload: String) = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.method == "HEAD") MockResponse().setResponseCode(405)
+                else MockResponse().setResponseCode(200)
+                    .setHeader("Content-Type", "application/octet-stream")
+                    .setBody(payload)
+        }
+
+        server.dispatcher = bodyResponse("\u0000\u0000\u0000\u0018ftypisomisomiso2avc1mp41")
+        val mp4 = prober.probeUrl(server.url("/stream/play").toString())
+        assertEquals(SourceType.MP4, mp4.sourceType)
+
+        server.dispatcher = bodyResponse("<html>need login</html>")
+        assertTrue(expectProbeFailure(server.url("/stream/play").toString())
+            .message!!.contains("网页"))
+
+        server.dispatcher = bodyResponse("plain-bytes-without-signature")
+        assertTrue(expectProbeFailure(server.url("/stream/play").toString())
+            .message!!.contains("无法确认"))
+    }
+
+    @Test
+    fun `octet stream with mkv magic is resolved as MKV`() {
+        val ebml = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte()) +
+            ByteArray(28) { 0 }
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.method == "HEAD") MockResponse().setResponseCode(405)
+                else MockResponse().setResponseCode(200)
+                    .setHeader("Content-Type", "application/octet-stream")
+                    .setBody(okio.Buffer().write(ebml))
+        }
+        val result = prober.probeUrl(server.url("/stream/play").toString())
+        assertEquals(SourceType.MKV, result.sourceType)
+    }
+
+    private fun expectProbeFailure(url: String): IOException {
+        try {
+            prober.probeUrl(url)
+        } catch (e: IOException) {
+            return e
+        }
+        throw AssertionError("expected IOException for $url")
     }
 }

@@ -87,6 +87,24 @@ void main() {
       expect(entry.hostLabel, 'm.example.com');
     });
 
+    test('内容变化通知监听者，同页仅刷新时间不通知', () {
+      var notified = 0;
+      final log = BrowserHistoryLog(onChanged: (_) {});
+      log.addListener(() => notified++);
+
+      log.record('https://a.com', visitedAt: 1000);
+      expect(notified, 1);
+
+      log.record('https://a.com', visitedAt: 2000);
+      expect(notified, 1);
+
+      log.updateTitle('https://a.com', 'A 站');
+      expect(notified, 2);
+
+      log.clear();
+      expect(notified, 3);
+    });
+
     test('JSON 编解码可往返，坏数据降级为空列表', () {
       const entries = [
         BrowserHistoryEntry(

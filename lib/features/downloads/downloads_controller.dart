@@ -101,6 +101,7 @@ class DownloadsController extends ChangeNotifier {
   void dispose() {
     _sub?.cancel();
     _filterRulesVersion.dispose();
+    browserHistory.dispose();
     super.dispose();
   }
 

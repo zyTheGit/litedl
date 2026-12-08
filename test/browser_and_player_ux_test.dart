@@ -200,7 +200,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('已开启白名单但暂无启用关键字，点右侧 + 添加后生效'), findsNothing);
     expect(find.text('嗅探结果 (1)'), findsOneWidget);
-    expect(find.text('已按规则过滤 1 条'), findsOneWidget);
+    expect(find.text('已过滤 1 条'), findsOneWidget);
   });
 
   test('computeSwipeSeekTarget computes proportional seek and clamps bounds', () {

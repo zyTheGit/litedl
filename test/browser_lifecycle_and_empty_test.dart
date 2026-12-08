@@ -145,4 +145,37 @@ void main() {
     expect(find.byType(BrowserEmptyState), findsOneWidget);
     expect(find.byType(WebViewUnavailable), findsNothing);
   });
+
+  testWidgets('浏览记录弹窗清空后空态计数同步隐藏', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await AppSettingsStore.create();
+    final controller = DownloadsController(
+      gateway: FakeDownloadEngineGateway(),
+      settingsStore: store,
+    );
+    await controller.init();
+    controller.browserHistory.record('https://example.com/watch/1', title: '测试视频');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(Brightness.light),
+        home: Scaffold(body: BrowserPage(controller: controller)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('浏览记录 (1)'), findsOneWidget);
+
+    await tester.tap(find.text('浏览记录 (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('清空'), findsOneWidget);
+    await tester.tap(find.text('清空'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+
+    // 计数据源是 BrowserHistoryLog 本身，清空后应即时同步（无需重新进入页面）。
+    expect(find.text('浏览记录 (1)'), findsNothing);
+    expect(find.byKey(const Key('emptyOpenHistoryBtn')), findsNothing);
+  });
 }
