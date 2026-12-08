@@ -71,6 +71,32 @@ class PlayerLoadingView extends StatelessWidget {
   }
 }
 
+/// 内嵌试播加载/出错占位（固定高度、圆角浅底）。
+class PlayerPreviewPlaceholder extends StatelessWidget {
+  const PlayerPreviewPlaceholder({
+    super.key,
+    required this.height,
+    required this.child,
+  });
+
+  final double height;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: context.appColors.bgSecondary,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: child,
+    );
+  }
+}
+
 /// 全屏播放器错误与重试视图。
 class PlayerErrorView extends StatelessWidget {
   const PlayerErrorView({

@@ -96,6 +96,13 @@ class SniffPreviewSheet extends StatelessWidget {
                 url: item.url,
                 title: item.pageTitle.isNotEmpty ? item.pageTitle : item.fileName,
                 headers: item.headers,
+                variantLoader: item.summary?.multiVariant == true
+                    ? () async => (await controller.probeUrl(
+                          item.url,
+                          headers: item.headers,
+                        ))
+                            .variants
+                    : null,
               ),
             ),
             Padding(

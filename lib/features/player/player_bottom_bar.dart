@@ -5,7 +5,7 @@ import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/utils/formatters.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
 
-/// 全屏播放器底栏：播放/暂停、进度条、倍速、锁定、横竖屏。
+/// 全屏播放器底栏：播放/暂停、进度条、画质、倍速、锁定、横竖屏。
 class PlayerBottomBar extends StatefulWidget {
   const PlayerBottomBar({
     super.key,
@@ -20,6 +20,8 @@ class PlayerBottomBar extends StatefulWidget {
     required this.onToggleOrientation,
     required this.onLock,
     this.previewPositionMs,
+    this.qualityLabel,
+    this.onQualitySelected,
   });
 
   final Duration position;
@@ -35,6 +37,10 @@ class PlayerBottomBar extends StatefulWidget {
 
   /// 手势横向拖动中的预览位置（毫秒），为空时用真实进度。
   final double? previewPositionMs;
+
+  /// 当前画质标签；为空时不展示画质入口（单码率或本地播放）。
+  final String? qualityLabel;
+  final VoidCallback? onQualitySelected;
 
   @override
   State<PlayerBottomBar> createState() => _PlayerBottomBarState();
@@ -56,69 +62,101 @@ class _PlayerBottomBarState extends State<PlayerBottomBar> {
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _playPauseButton(),
-          const SizedBox(width: 4),
-          Text(
-            _format(Duration(milliseconds: positionMs.round())),
-            style: AppTypography.tabular(
-              AppTypography.metaMedium.copyWith(color: Colors.white),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 3,
-                activeTrackColor: Colors.white,
-                inactiveTrackColor: Colors.white30,
-                thumbColor: Colors.white,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-                overlayColor: Colors.white24,
+          Row(
+            children: [
+              _playPauseButton(),
+              const SizedBox(width: 4),
+              Text(
+                _format(Duration(milliseconds: positionMs.round())),
+                style: AppTypography.tabular(
+                  AppTypography.metaMedium.copyWith(color: Colors.white),
+                ),
               ),
-              child: Slider(
-                value: progress,
-                onChanged: durationMs > 0
-                    ? (v) => setState(() => _sliderDragMs = v * durationMs)
-                    : null,
-                onChangeEnd: (v) {
-                  if (durationMs <= 0) return;
-                  widget.onSeek(
-                    Duration(milliseconds: (v * durationMs).round()),
-                  );
-                  setState(() => _sliderDragMs = null);
-                },
+              const SizedBox(width: 6),
+              Expanded(
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 3,
+                    activeTrackColor: Colors.white,
+                    inactiveTrackColor: Colors.white30,
+                    thumbColor: Colors.white,
+                    thumbShape:
+                        const RoundSliderThumbShape(enabledThumbRadius: 7),
+                    overlayShape:
+                        const RoundSliderOverlayShape(overlayRadius: 14),
+                    overlayColor: Colors.white24,
+                  ),
+                  child: Slider(
+                    value: progress,
+                    onChanged: durationMs > 0
+                        ? (v) => setState(() => _sliderDragMs = v * durationMs)
+                        : null,
+                    onChangeEnd: (v) {
+                      if (durationMs <= 0) return;
+                      widget.onSeek(
+                        Duration(milliseconds: (v * durationMs).round()),
+                      );
+                      setState(() => _sliderDragMs = null);
+                    },
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 6),
+              Text(
+                _format(widget.duration),
+                style: AppTypography.tabular(
+                  AppTypography.metaMedium.copyWith(color: Colors.white70),
+                ),
+              ),
+              const SizedBox(width: 4),
+            ],
           ),
-          const SizedBox(width: 6),
-          Text(
-            _format(widget.duration),
-            style: AppTypography.tabular(
-              AppTypography.metaMedium.copyWith(color: Colors.white70),
-            ),
-          ),
-          const SizedBox(width: 4),
-          PlayerSpeedButton(
-            speed: widget.playbackSpeed,
-            onSelected: widget.onSpeedSelected,
-          ),
-          PlayerIconButton(
-            tooltip: '锁定',
-            onPressed: widget.onLock,
-            child: const AppIcon(AppIconKind.lock, color: Colors.white),
-          ),
-          PlayerIconButton(
-            tooltip: widget.rotated ? '竖屏' : '横屏',
-            onPressed: widget.onToggleOrientation,
-            child: AppIcon(
-              widget.rotated
-                  ? AppIconKind.fullscreenExit
-                  : AppIconKind.fullscreen,
-              color: Colors.white,
-            ),
+          Row(
+            children: [
+              if (widget.qualityLabel != null)
+                Tooltip(
+                  message: '画质',
+                  child: TextButton(
+                    onPressed: widget.onQualitySelected,
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(44, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    child: Text(
+                      '画质 ${widget.qualityLabel}',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              const Spacer(),
+              PlayerSpeedButton(
+                speed: widget.playbackSpeed,
+                onSelected: widget.onSpeedSelected,
+              ),
+              PlayerIconButton(
+                tooltip: '锁定',
+                onPressed: widget.onLock,
+                child: const AppIcon(AppIconKind.lock, color: Colors.white),
+              ),
+              PlayerIconButton(
+                tooltip: widget.rotated ? '竖屏' : '横屏',
+                onPressed: widget.onToggleOrientation,
+                child: AppIcon(
+                  widget.rotated
+                      ? AppIconKind.fullscreenExit
+                      : AppIconKind.fullscreen,
+                  color: Colors.white,
+                ),
+              ),
+            ],
           ),
         ],
       ),

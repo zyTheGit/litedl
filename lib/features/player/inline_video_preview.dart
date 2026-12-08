@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/features/player/player_device_controls.dart';
 import 'package:litedl/features/player/player_seek_gesture.dart';
+import 'package:litedl/features/player/player_status_views.dart';
 import 'package:litedl/features/player/preview_player.dart';
 import 'package:litedl/features/player/video_player_page.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
@@ -24,6 +26,7 @@ class InlineVideoPreview extends StatefulWidget {
     this.autoplay = false,
     this.enableFullscreen = true,
     this.placeholderHeight = 220,
+    this.variantLoader,
   });
 
   final String url;
@@ -41,6 +44,9 @@ class InlineVideoPreview extends StatefulWidget {
 
   /// 加载/出错时占位高度。
   final double placeholderHeight;
+
+  /// 全屏播放时延迟探测多码率变体（嗅探多码率源时注入）。
+  final Future<List<VideoVariant>> Function()? variantLoader;
 
   @override
   State<InlineVideoPreview> createState() => _InlineVideoPreviewState();
@@ -175,6 +181,7 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
           initialPosition: startPos,
           autoLandscape: true,
           previewBuilder: widget.builder,
+          variantLoader: widget.variantLoader,
         ),
       ),
     );
@@ -189,7 +196,7 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
       builder: (context, value, _) {
         final colors = context.appColors;
         if (value.hasError) {
-          return _Placeholder(
+          return PlayerPreviewPlaceholder(
             height: widget.placeholderHeight,
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -221,7 +228,7 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
           );
         }
         if (!value.initialized) {
-          return _Placeholder(
+          return PlayerPreviewPlaceholder(
             height: widget.placeholderHeight,
             child: const SizedBox(
               width: 30,
@@ -371,27 +378,6 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
           ],
         );
       },
-    );
-  }
-}
-
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.height, required this.child});
-
-  final double height;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: context.appColors.bgSecondary,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      padding: const EdgeInsets.all(16),
-      child: child,
     );
   }
 }

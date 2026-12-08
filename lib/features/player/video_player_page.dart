@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/player/player_bottom_bar.dart';
 import 'package:litedl/features/player/player_device_controls.dart';
+import 'package:litedl/features/player/player_playback_controller.dart';
+import 'package:litedl/features/player/player_quality_menu.dart';
 import 'package:litedl/features/player/player_seek_gesture.dart';
 import 'package:litedl/features/player/player_status_views.dart';
+import 'package:litedl/features/player/player_swipe_controller.dart';
 import 'package:litedl/features/player/player_swipe_hud.dart';
 import 'package:litedl/features/player/player_top_bar.dart';
 import 'package:litedl/features/player/preview_player.dart';
@@ -17,7 +21,8 @@ import 'package:litedl/shared/widgets/app_icons.dart';
 /// 支持本地文件路径 / content:// URI 播放（Android Media3/ExoPlayer 底层）；
 /// 点击画面 3 秒自动隐藏控制层；等宽数字时长；0.5x～2.0x 倍速；横竖屏切换；
 /// 播放中屏幕常亮；横向滑动拖进度，左半屏纵向调亮度、右半屏纵向调音量；
-/// 锁定后隐藏控件并禁用手势；顶部返回 / 外部打开 / 分享。退出时恢复系统栏与竖屏。
+/// 锁定后隐藏控件并禁用手势；多码率源支持画质切换与缓冲自适应降级；
+/// 顶部返回 / 外部打开 / 分享。退出时恢复系统栏与竖屏。
 class VideoPlayerPage extends StatefulWidget {
   const VideoPlayerPage({
     super.key,
@@ -31,6 +36,8 @@ class VideoPlayerPage extends StatefulWidget {
     this.onOpenExternal,
     this.onShareFile,
     this.previewBuilder,
+    this.variants = const [],
+    this.variantLoader,
   });
 
   /// 本地文件路径、content:// URI 或网络媒体流地址。
@@ -61,78 +68,78 @@ class VideoPlayerPage extends StatefulWidget {
   /// 测试注入用播放器构建器；为空使用官方 video_player。
   final PreviewPlayerBuilder? previewBuilder;
 
+  /// 已探测的多码率变体；≥2 档时底栏出现画质入口。
+  final List<VideoVariant> variants;
+
+  /// 延迟探测变体（网络试播未预先探测时使用）；>=2 档才展示画质入口。
+  final Future<List<VideoVariant>> Function()? variantLoader;
+
   @override
   State<VideoPlayerPage> createState() => _VideoPlayerPageState();
 }
 
 class _VideoPlayerPageState extends State<VideoPlayerPage> {
-  late PreviewPlayer _player;
+  late final PlayerPlaybackController _controller;
+  late final PlayerSwipeController _swipe;
   final PlayerDeviceControls _device = PlayerDeviceControls();
   Timer? _hideTimer;
-  Timer? _hudTimer;
   bool _controlsVisible = true;
   bool _rotated = false;
   bool _locked = false;
   double? _dragPositionMs;
 
-  PlayerSwipeDimmerKind _hudKind = PlayerSwipeDimmerKind.brightness;
-  bool _hudVisible = false;
-  double _swipeValue = -1;
-  double _swipePendingDy = 0;
-  bool _swipeWanted = false;
-  bool _keepScreenOn = false;
-
   @override
   void initState() {
     super.initState();
-    _createPlayer();
-    _player.state.addListener(_syncKeepScreenOn);
+    _controller = PlayerPlaybackController(
+      builder: widget.previewBuilder ?? buildPreviewPlayer,
+      target: _resolveTarget(),
+      headers: widget.headers,
+      device: _device,
+      variants: widget.variants,
+      variantLoader: widget.variantLoader,
+    );
+    _controller.addListener(_onControllerChanged);
+    _swipe = PlayerSwipeController(
+      device: _device,
+      onChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
     _enterFullscreen();
     WidgetsBinding.instance.addPostFrameCallback((_) => _initWithGuard());
   }
 
-  void _createPlayer() {
+  PlayerTarget _resolveTarget() {
     final useNetwork = widget.isNetwork ||
         widget.source.startsWith('http://') ||
         widget.source.startsWith('https://');
-    _player = (widget.previewBuilder ?? buildPreviewPlayer)(
-      useNetwork ? NetworkTarget(widget.source) : LocalTarget(widget.source),
-      headers: widget.headers,
-    );
-    _keepScreenOn = false;
+    return useNetwork ? NetworkTarget(widget.source) : LocalTarget(widget.source);
+  }
+
+  void _onControllerChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _initWithGuard() async {
-    final player = _player;
-    try {
-      await player.initialize();
-      if (!mounted || identical(player, _player) == false) return;
-      final start = widget.initialPosition;
-      if (start != null && start > Duration.zero) {
-        await player.seekTo(start);
-      }
-      if (widget.autoLandscape &&
-          player.state.value.aspectRatio > 1.0 &&
-          !_rotated) {
-        await _setLandscape(true);
-      } else {
-        setState(() {});
-      }
-      // 进入播放器即播放：资源已就绪，不再要求用户二次点击。
-      await player.play();
-    } on Object {
-      // 错误经 state 呈现
+    await _controller.start(position: widget.initialPosition);
+    if (!mounted) return;
+    final value = _controller.state.value;
+    if (widget.autoLandscape && value.aspectRatio > 1.0 && !_rotated) {
+      await _setLandscape(true);
+    } else {
+      setState(() {});
+    }
+    // 进入播放器即播放：资源已就绪，不再要求用户二次点击。
+    if (value.initialized) {
+      await _controller.play();
     }
     _scheduleAutoHide();
   }
 
   Future<void> _retry() async {
-    _player.state.removeListener(_syncKeepScreenOn);
-    await _player.dispose();
-    if (!mounted) return;
-    setState(_createPlayer);
-    _player.state.addListener(_syncKeepScreenOn);
-    await _initWithGuard();
+    await _controller.retry();
+    _scheduleAutoHide();
   }
 
   void _enterFullscreen() {
@@ -159,24 +166,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   @override
   void dispose() {
     _hideTimer?.cancel();
-    _hudTimer?.cancel();
-    _player.state.removeListener(_syncKeepScreenOn);
-    _player.dispose();
+    _swipe.dispose();
+    _controller.removeListener(_onControllerChanged);
+    _controller.dispose();
     unawaited(_device.clearBrightnessOverride());
-    unawaited(_device.setKeepScreenOn(false));
     SystemChrome.setPreferredOrientations(const [
       DeviceOrientation.portraitUp,
     ]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
-  }
-
-  /// 播放中保持屏幕常亮，暂停或退出即释放。
-  void _syncKeepScreenOn() {
-    final playing = _player.state.value.isPlaying;
-    if (playing == _keepScreenOn) return;
-    _keepScreenOn = playing;
-    unawaited(_device.setKeepScreenOn(playing));
   }
 
   void _scheduleAutoHide() {
@@ -215,55 +213,35 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   double get _screenHeight => MediaQuery.sizeOf(context).height;
 
-  Future<void> _beginVerticalSwipe(bool leftHalf) async {
-    final kind = leftHalf
-        ? PlayerSwipeDimmerKind.brightness
-        : PlayerSwipeDimmerKind.volume;
+  void _beginVerticalSwipe(bool leftHalf) {
     _hideTimer?.cancel();
-    _swipeWanted = true;
-    _hudKind = kind;
-    _swipeValue = -1;
-    _swipePendingDy = 0;
-    final value = leftHalf
-        ? await _device.getBrightness()
-        : await _device.getVolume();
-    if (!mounted || !_swipeWanted || _hudKind != kind) return;
-    final pending = _swipePendingDy;
-    _swipePendingDy = 0;
-    final next = (value - pending / _screenHeight).clamp(0.0, 1.0).toDouble();
-    _swipeValue = next;
-    _applySwipe(next);
-    setState(() => _hudVisible = true);
+    unawaited(_swipe.begin(leftHalf, _screenHeight));
   }
 
   void _updateVerticalSwipe(double dy, bool leftHalf) {
-    if (!_swipeWanted) return;
-    if (_swipeValue < 0) {
-      _swipePendingDy += dy;
-      return;
-    }
-    final next = (_swipeValue - dy / _screenHeight).clamp(0.0, 1.0).toDouble();
-    if (next == _swipeValue) return;
-    _swipeValue = next;
-    _applySwipe(next);
-    setState(() {});
-  }
-
-  void _applySwipe(double value) {
-    if (_hudKind == PlayerSwipeDimmerKind.brightness) {
-      unawaited(_device.setBrightness(value));
-    } else {
-      unawaited(_device.setVolume(value));
-    }
+    _swipe.update(dy, _screenHeight);
   }
 
   void _endVerticalSwipe() {
-    if (!_swipeWanted) return;
-    _swipeWanted = false;
-    _hudTimer?.cancel();
-    _hudTimer = Timer(const Duration(milliseconds: 800), () {
-      if (mounted) setState(() => _hudVisible = false);
-    });
+    _swipe.end();
+    _scheduleAutoHide();
+  }
+
+  Future<void> _openQualityMenu() async {
+    if (!_controller.hasQualityOptions) return;
+    _hideTimer?.cancel();
+    final selected = await showPlayerQualityMenu(
+      context,
+      options: _controller.qualityOptions,
+      selectedIndex: _controller.qualityIndex,
+      pinned: _controller.qualityPinned,
+    );
+    if (!mounted) return;
+    if (selected == kResumeAutoQuality) {
+      _controller.resumeAuto();
+    } else if (selected != null) {
+      await _controller.selectQuality(selected);
+    }
     _scheduleAutoHide();
   }
 
@@ -314,7 +292,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       body: ValueListenableBuilder<PreviewPlayerValue>(
-        valueListenable: _player.state,
+        valueListenable: _controller.state,
         builder: (context, value, _) {
           return PlayerSwipeSeekLayer(
             gestureKey: const Key('playerTapArea'),
@@ -332,7 +310,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               }
             },
             onSeekCommit: (pos) {
-              _player.seekTo(pos);
+              _controller.seekTo(pos);
               setState(() => _dragPositionMs = null);
               _scheduleAutoHide();
             },
@@ -343,7 +321,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               fit: StackFit.expand,
               children: [
                 if (value.initialized)
-                  Positioned.fill(child: _player.buildView())
+                  Positioned.fill(child: _controller.buildView())
                 else
                   const PlayerLoadingView(),
                 if (value.initialized && !_locked)
@@ -359,9 +337,21 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                       ],
                     ),
                   ),
-                if (_hudVisible)
+                if (_swipe.state.visible)
                   Center(
-                    child: PlayerSwipeHud(kind: _hudKind, value: _swipeValue),
+                    child: PlayerSwipeHud(
+                      kind: _swipe.state.kind,
+                      value: _swipe.state.value,
+                    ),
+                  ),
+                if (_controller.qualityHint != null)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    top: 76,
+                    child: Center(
+                      child: PlayerQualityHint(text: _controller.qualityHint!),
+                    ),
                   ),
                 if (_locked)
                   Positioned(
@@ -414,18 +404,21 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
           playbackSpeed: value.playbackSpeed,
           rotated: _rotated,
           previewPositionMs: _dragPositionMs,
+          qualityLabel:
+              _controller.hasQualityOptions ? _controller.currentQuality!.label : null,
+          onQualitySelected: _openQualityMenu,
           onPlayPause: () {
             if (value.isPlaying) {
-              _player.pause();
+              _controller.pause();
             } else {
-              _player.play();
+              _controller.play();
             }
           },
           onSeek: (pos) {
-            _player.seekTo(pos);
+            _controller.seekTo(pos);
             setState(() => _dragPositionMs = null);
           },
-          onSpeedSelected: _player.setPlaybackSpeed,
+          onSpeedSelected: _controller.setSpeed,
           onToggleOrientation: _toggleOrientation,
           onLock: _lock,
         ),
