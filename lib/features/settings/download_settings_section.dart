@@ -94,6 +94,22 @@ class _DownloadSettingsSectionState extends State<DownloadSettingsSection> {
           value: cfg.preferH265,
           onChanged: (v) => widget.onUpdateConfig(cfg.copyWith(preferH265: v)),
         ),
+        SettingsSwitchRow(
+          title: '下载完成时震动',
+          subtitle: '任务成功导出后使用系统通知震动',
+          value: cfg.completionVibration,
+          onChanged: (v) => widget.onUpdateConfig(
+            cfg.copyWith(completionVibration: v),
+          ),
+        ),
+        SettingsSwitchRow(
+          title: '下载完成时提示音',
+          subtitle: '任务成功导出后播放系统通知音',
+          value: cfg.completionSound,
+          onChanged: (v) => widget.onUpdateConfig(
+            cfg.copyWith(completionSound: v),
+          ),
+        ),
         _DefaultFormatRow(
           defaultFormat: cfg.defaultFormat,
           onChanged: (fmt) =>

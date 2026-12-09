@@ -59,6 +59,8 @@ class DownloadEngine private constructor(private val appContext: Context) {
         private const val KEY_MAX_BYTES_PER_SEC = "max_bytes_per_sec"
         private const val KEY_WIFI_ONLY = "wifi_only"
         private const val KEY_PREFER_H265 = "prefer_h265"
+        private const val KEY_COMPLETION_VIBRATION = "completion_vibration"
+        private const val KEY_COMPLETION_SOUND = "completion_sound"
         private const val KEY_SAVE_DIR_URI = "save_dir_uri"
         private const val KEY_PROXY_MODE = "proxy_mode"
         private const val KEY_PROXY_HOST = "proxy_host"
@@ -150,6 +152,8 @@ class DownloadEngine private constructor(private val appContext: Context) {
         maxBytesPerSec: Long,
         wifiOnly: Boolean,
         preferH265: Boolean,
+        completionVibration: Boolean = config.completionVibration,
+        completionSound: Boolean = config.completionSound,
         saveDirUri: String?,
         proxyMode: String = config.proxyMode,
         proxyHost: String = config.proxyHost,
@@ -161,6 +165,8 @@ class DownloadEngine private constructor(private val appContext: Context) {
             maxBytesPerSec = maxBytesPerSec,
             wifiOnly = wifiOnly,
             preferH265 = preferH265,
+            completionVibration = completionVibration,
+            completionSound = completionSound,
             saveDirUri = saveDirUri,
             proxyMode = proxyMode,
             proxyHost = proxyHost,
@@ -576,7 +582,10 @@ class DownloadEngine private constructor(private val appContext: Context) {
         val headers = JsonHeaders.fromJsonString(task.headersJson)
         val tempDir = taskTempDir(taskId).apply { mkdirs() }
         val units = db.getUnits(taskId)
+        // Semaphore acquisition is FIFO. Submit M3U8 units in playlist order so the
+        // earliest playable media reaches disk first when thread slots are limited.
         val pending = units.filter { it.status != UnitStatus.DONE }
+            .let { if (task.sourceType == SourceType.M3U8) it.sortedBy(DownloadUnitRecord::unitIndex) else it }
 
         if (task.sourceType != SourceType.M3U8 && task.totalBytes > 0L) {
             val outFile = File(tempDir, "output.part")
@@ -680,6 +689,9 @@ class DownloadEngine private constructor(private val appContext: Context) {
                     errorMsg = null,
                     outputPath = outcome.outputPath
                 )
+                if (config.completionVibration || config.completionSound) {
+                    DownloadCompletionNotifier.notify(appContext, refreshedTask.name, config)
+                }
             }
             is RemuxOutcome.Failure -> {
                 db.updateTaskStatus(
@@ -795,6 +807,8 @@ class DownloadEngine private constructor(private val appContext: Context) {
         maxBytesPerSec = prefs.getLong(KEY_MAX_BYTES_PER_SEC, 0L),
         wifiOnly = prefs.getBoolean(KEY_WIFI_ONLY, true),
         preferH265 = prefs.getBoolean(KEY_PREFER_H265, true),
+        completionVibration = prefs.getBoolean(KEY_COMPLETION_VIBRATION, true),
+        completionSound = prefs.getBoolean(KEY_COMPLETION_SOUND, true),
         saveDirUri = prefs.getString(KEY_SAVE_DIR_URI, null),
         proxyMode = prefs.getString(KEY_PROXY_MODE, "NONE") ?: "NONE",
         proxyHost = prefs.getString(KEY_PROXY_HOST, "") ?: "",
@@ -808,6 +822,8 @@ class DownloadEngine private constructor(private val appContext: Context) {
             .putLong(KEY_MAX_BYTES_PER_SEC, cfg.maxBytesPerSec)
             .putBoolean(KEY_WIFI_ONLY, cfg.wifiOnly)
             .putBoolean(KEY_PREFER_H265, cfg.preferH265)
+            .putBoolean(KEY_COMPLETION_VIBRATION, cfg.completionVibration)
+            .putBoolean(KEY_COMPLETION_SOUND, cfg.completionSound)
             .putString(KEY_SAVE_DIR_URI, cfg.saveDirUri)
             .putString(KEY_PROXY_MODE, cfg.proxyMode)
             .putString(KEY_PROXY_HOST, cfg.proxyHost)

@@ -202,6 +202,8 @@ class MethodChannelDownloadEngineGateway implements DownloadEngineGateway {
         'maxBytesPerSec': config.maxBytesPerSec,
         'wifiOnly': config.wifiOnly,
         'preferH265': config.preferH265,
+        'completionVibration': config.completionVibration,
+        'completionSound': config.completionSound,
         'saveDirUri': config.saveDirUri,
         if (proxy != null) ...{
           'proxyMode': proxy.mode.wire,

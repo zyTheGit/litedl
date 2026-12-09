@@ -24,6 +24,8 @@ class AppSettingsStore {
   static const _kMaxBytesPerSec = 'cfg_max_bytes_per_sec';
   static const _kWifiOnly = 'cfg_wifi_only';
   static const _kPreferH265 = 'cfg_prefer_h265';
+  static const _kCompletionVibration = 'cfg_completion_vibration';
+  static const _kCompletionSound = 'cfg_completion_sound';
   static const _kDefaultFormat = 'cfg_default_format';
   static const _kSaveDirUri = 'cfg_save_dir_uri';
   static const _kThemeMode = 'cfg_theme_mode';
@@ -47,6 +49,8 @@ class AppSettingsStore {
       maxBytesPerSec: _prefs.getInt(_kMaxBytesPerSec) ?? 0,
       wifiOnly: _prefs.getBool(_kWifiOnly) ?? true,
       preferH265: _prefs.getBool(_kPreferH265) ?? true,
+      completionVibration: _prefs.getBool(_kCompletionVibration) ?? true,
+      completionSound: _prefs.getBool(_kCompletionSound) ?? true,
       defaultFormat: TargetFormat.fromWire(_prefs.getString(_kDefaultFormat)),
       saveDirUri: _prefs.getString(_kSaveDirUri),
     ).copyWith();
@@ -58,6 +62,8 @@ class AppSettingsStore {
     await _prefs.setInt(_kMaxBytesPerSec, config.maxBytesPerSec);
     await _prefs.setBool(_kWifiOnly, config.wifiOnly);
     await _prefs.setBool(_kPreferH265, config.preferH265);
+    await _prefs.setBool(_kCompletionVibration, config.completionVibration);
+    await _prefs.setBool(_kCompletionSound, config.completionSound);
     await _prefs.setString(_kDefaultFormat, config.defaultFormat.wire);
     if (config.saveDirUri != null) {
       await _prefs.setString(_kSaveDirUri, config.saveDirUri!);

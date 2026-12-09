@@ -305,6 +305,8 @@ class MainActivity : FlutterFragmentActivity() {
                                 maxBytesPerSec = (call.argument<Number>("maxBytesPerSec"))?.toLong() ?: 0L,
                                 wifiOnly = call.argument<Boolean>("wifiOnly") ?: true,
                                 preferH265 = call.argument<Boolean>("preferH265") ?: true,
+                                completionVibration = call.argument<Boolean>("completionVibration") ?: true,
+                                completionSound = call.argument<Boolean>("completionSound") ?: true,
                                 saveDirUri = call.argument<String>("saveDirUri"),
                                 proxyMode = call.argument<String>("proxyMode") ?: "NONE",
                                 proxyHost = call.argument<String>("proxyHost") ?: "",

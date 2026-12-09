@@ -319,6 +319,8 @@ class EngineConfig {
     this.maxBytesPerSec = 0,
     this.wifiOnly = true,
     this.preferH265 = true,
+    this.completionVibration = true,
+    this.completionSound = true,
     this.defaultFormat = TargetFormat.mp4,
     this.saveDirUri,
   });
@@ -328,6 +330,8 @@ class EngineConfig {
   final int maxBytesPerSec;
   final bool wifiOnly;
   final bool preferH265;
+  final bool completionVibration;
+  final bool completionSound;
   final TargetFormat defaultFormat;
   final String? saveDirUri;
 
@@ -337,6 +341,8 @@ class EngineConfig {
     int? maxBytesPerSec,
     bool? wifiOnly,
     bool? preferH265,
+    bool? completionVibration,
+    bool? completionSound,
     TargetFormat? defaultFormat,
     String? saveDirUri,
   }) {
@@ -346,6 +352,8 @@ class EngineConfig {
       maxBytesPerSec: (maxBytesPerSec ?? this.maxBytesPerSec).clamp(0, 1024 * 1024 * 1024),
       wifiOnly: wifiOnly ?? this.wifiOnly,
       preferH265: preferH265 ?? this.preferH265,
+      completionVibration: completionVibration ?? this.completionVibration,
+      completionSound: completionSound ?? this.completionSound,
       defaultFormat: defaultFormat ?? this.defaultFormat,
       saveDirUri: saveDirUri ?? this.saveDirUri,
     );

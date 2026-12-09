@@ -280,6 +280,8 @@ data class EngineConfig(
     val maxBytesPerSec: Long = 0L,
     val wifiOnly: Boolean = true,
     val preferH265: Boolean = true,
+    val completionVibration: Boolean = true,
+    val completionSound: Boolean = true,
     val saveDirUri: String? = null,
     val proxyMode: String = "NONE",
     val proxyHost: String = "",
