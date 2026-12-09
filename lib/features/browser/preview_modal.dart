@@ -45,9 +45,10 @@ class SniffPreviewSheet extends StatelessWidget {
       child: RepaintBoundary(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520, maxHeight: 620),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
               child: Row(
@@ -146,7 +147,8 @@ class SniffPreviewSheet extends StatelessWidget {
               ),
             ),
           ],
-        ),
+            ),
+          ),
         ),
       ),
     );

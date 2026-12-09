@@ -13,6 +13,7 @@ class StorageMaintenanceSection extends StatefulWidget {
     required this.loadCacheBytes,
     required this.onClear,
     this.onClearCookies,
+    this.refreshToken = 0,
   });
 
   final int historyCount;
@@ -21,6 +22,9 @@ class StorageMaintenanceSection extends StatefulWidget {
   final Future<int> Function() loadCacheBytes;
   final Future<void> Function() onClear;
   final Future<void> Function()? onClearCookies;
+
+  /// 外部递增该令牌时重新测量网页缓存大小（切到设置页或回到前台时刷新）。
+  final int refreshToken;
 
   @override
   State<StorageMaintenanceSection> createState() =>
@@ -35,6 +39,14 @@ class _StorageMaintenanceSectionState extends State<StorageMaintenanceSection> {
   void initState() {
     super.initState();
     unawaited(_loadCacheBytes());
+  }
+
+  @override
+  void didUpdateWidget(covariant StorageMaintenanceSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshToken != widget.refreshToken) {
+      unawaited(_loadCacheBytes());
+    }
   }
 
   Future<void> _loadCacheBytes() async {

@@ -59,11 +59,13 @@ class BrowserLifecycleGuard with WidgetsBindingObserver {
     required this.isTabActive,
     required this.control,
     this.isOverlayOpen,
+    this.onAppPaused,
   }) : _appState = WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
 
   final bool Function() isTabActive;
   final BrowserWebViewControl? Function() control;
   final bool Function()? isOverlayOpen;
+  final VoidCallback? onAppPaused;
 
   AppLifecycleState _appState;
   bool _suspended = false;
@@ -86,6 +88,9 @@ class BrowserLifecycleGuard with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appState = state;
+    if (state == AppLifecycleState.paused) {
+      onAppPaused?.call();
+    }
     unawaited(sync());
   }
 

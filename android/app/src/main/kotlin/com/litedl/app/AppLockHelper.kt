@@ -1,6 +1,8 @@
 package com.litedl.app
 
 import android.app.KeyguardManager
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.view.WindowManager
 import androidx.biometric.BiometricManager
@@ -14,6 +16,7 @@ import io.flutter.plugin.common.MethodChannel
  */
 internal class AppLockHelper(private val activity: FragmentActivity) {
     private var pendingAuthResult: MethodChannel.Result? = null
+    private var pendingLaunchRunnable: Runnable? = null
 
     /** 应用锁能力：优先指纹/面容，其次系统锁屏凭据；设备未设锁返回 NONE。 */
     fun capability(): String {
@@ -35,6 +38,7 @@ internal class AppLockHelper(private val activity: FragmentActivity) {
     }
 
     fun settle(success: Boolean) {
+        cancelPendingLaunch()
         val pending = pendingAuthResult ?: return
         pendingAuthResult = null
         runCatching { pending.success(success) }
@@ -49,11 +53,35 @@ internal class AppLockHelper(private val activity: FragmentActivity) {
         }
     }
 
+    private fun cancelPendingLaunch() {
+        val runnable = pendingLaunchRunnable ?: return
+        pendingLaunchRunnable = null
+        activity.window.decorView.removeCallbacks(runnable)
+    }
+
     private fun launchPrompt() {
         if (capability() == "NONE") {
             settle(false)
             return
         }
+        // 屏下光学指纹在横屏下常不可用：若系统窗口仍处于横屏，先切竖屏并稍等布局切换再拉起验证。
+        if (activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            cancelPendingLaunch()
+            val runnable = Runnable {
+                pendingLaunchRunnable = null
+                if (pendingAuthResult != null && !activity.isFinishing && !activity.isDestroyed) {
+                    showBiometricPrompt()
+                }
+            }
+            pendingLaunchRunnable = runnable
+            activity.window.decorView.postDelayed(runnable, 250L)
+            return
+        }
+        showBiometricPrompt()
+    }
+
+    private fun showBiometricPrompt() {
         val prompt = BiometricPrompt(
             activity,
             ContextCompat.getMainExecutor(activity),

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/player/player_bottom_bar.dart';
@@ -15,6 +14,7 @@ import 'package:litedl/features/player/player_swipe_controller.dart';
 import 'package:litedl/features/player/player_swipe_hud.dart';
 import 'package:litedl/features/player/player_top_bar.dart';
 import 'package:litedl/features/player/preview_player.dart';
+import 'package:litedl/shared/utils/screen_orientation_helper.dart';
 
 /// 极简全屏内置播放器（沉浸式纯黑画布）。
 ///
@@ -38,6 +38,11 @@ class VideoPlayerPage extends StatefulWidget {
     this.previewBuilder,
     this.variants = const [],
     this.variantLoader,
+    this.seekGracePeriod = const Duration(seconds: 4),
+    this.minStallDuration = const Duration(milliseconds: 1500),
+    this.sustainedStallDuration = const Duration(seconds: 6),
+    this.downgradeCooldown = const Duration(seconds: 30),
+    this.now,
   });
 
   /// 本地文件路径、content:// URI 或网络媒体流地址。
@@ -73,6 +78,11 @@ class VideoPlayerPage extends StatefulWidget {
 
   /// 延迟探测变体（网络试播未预先探测时使用）；>=2 档才展示画质入口。
   final Future<List<VideoVariant>> Function()? variantLoader;
+  final Duration seekGracePeriod;
+  final Duration minStallDuration;
+  final Duration sustainedStallDuration;
+  final Duration downgradeCooldown;
+  final Duration Function()? now;
 
   @override
   State<VideoPlayerPage> createState() => _VideoPlayerPageState();
@@ -101,6 +111,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       device: _device,
       variants: widget.variants,
       variantLoader: widget.variantLoader,
+      seekGracePeriod: widget.seekGracePeriod,
+      minStallDuration: widget.minStallDuration,
+      sustainedStallDuration: widget.sustainedStallDuration,
+      downgradeCooldown: widget.downgradeCooldown,
+      now: widget.now,
     );
     _controller.addListener(_onControllerChanged);
     _swipe = PlayerSwipeController(
@@ -146,22 +161,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   }
 
   void _enterFullscreen() {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    ScreenOrientationHelper.enterImmersive();
   }
 
   Future<void> _setLandscape(bool landscape) async {
     if (!mounted) return;
     setState(() => _rotated = landscape);
-    if (landscape) {
-      await SystemChrome.setPreferredOrientations(const [
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-    } else {
-      await SystemChrome.setPreferredOrientations(const [
-        DeviceOrientation.portraitUp,
-      ]);
-    }
+    await ScreenOrientationHelper.setLandscape(landscape);
   }
 
   Future<void> _toggleOrientation() => _setLandscape(!_rotated);
@@ -174,10 +180,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     unawaited(_device.clearBrightnessOverride());
-    SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.portraitUp,
-    ]);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    ScreenOrientationHelper.exitImmersiveToPortrait();
     super.dispose();
   }
 
@@ -273,6 +276,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   }
 
   Future<void> _openExternal() async {
+    await _controller.pause();
     final fn = widget.onOpenExternal;
     if (fn != null) {
       try {

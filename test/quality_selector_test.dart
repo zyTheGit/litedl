@@ -91,18 +91,45 @@ void main() {
       expect(selector.canDowngrade, isTrue);
     });
 
-    test('窗口内缓冲 3 次自动降一档', () {
+    test('短于阈值的瞬时缓冲抖动不触发降级，3 次真实缓冲触发降一档', () {
       final selector = fresh();
       const now = Duration(seconds: 100);
 
-      expect(selector.onBufferingChanged(true, now), isFalse);
-      expect(selector.onBufferingChanged(false, now), isFalse);
-      expect(selector.onBufferingChanged(true, now + const Duration(seconds: 2)), isFalse);
-      expect(selector.onBufferingChanged(false, now + const Duration(seconds: 2)), isFalse);
-      expect(selector.onBufferingChanged(true, now + const Duration(seconds: 4)), isTrue);
+      // 3 次 < 1.5s 的瞬时抖动：不触发降级。
+      for (var i = 0; i < 3; i++) {
+        final t = now + Duration(seconds: i * 3);
+        expect(selector.onBufferingChanged(true, t), isFalse);
+        expect(selector.onBufferingChanged(false, t + const Duration(milliseconds: 500)), isFalse);
+      }
+      expect(selector.index, 0);
 
+      // 3 次 >= 1.5s 的真实缓冲：第 3 次结束时自动降一档。
+      for (var i = 0; i < 3; i++) {
+        final t = now + Duration(seconds: 10 + i * 3);
+        expect(selector.onBufferingChanged(true, t), isFalse);
+        final downgraded = selector.onBufferingChanged(false, t + const Duration(seconds: 2));
+        expect(downgraded, i == 2);
+      }
       expect(selector.index, 1);
       expect(selector.current.label, '720P');
+    });
+
+    test('持续卡顿超过阈值触发一次降级，并在冷却期内不再连续降级', () {
+      final selector = fresh();
+      const now = Duration(seconds: 100);
+
+      selector.onBufferingChanged(true, now);
+      expect(selector.checkSustainedBuffering(now + const Duration(seconds: 5)), isFalse);
+      expect(selector.checkSustainedBuffering(now + const Duration(seconds: 6)), isTrue);
+      expect(selector.index, 1);
+
+      // 冷却期 30s 内不再连续降级。
+      expect(selector.checkSustainedBuffering(now + const Duration(seconds: 20)), isFalse);
+      expect(selector.index, 1);
+
+      // 冷却期过后再次持续卡死才会降到下一档。
+      expect(selector.checkSustainedBuffering(now + const Duration(seconds: 37)), isTrue);
+      expect(selector.index, 2);
     });
 
     test('重复的缓冲 true 事件只计一次', () {
@@ -121,34 +148,41 @@ void main() {
       const now = Duration(seconds: 100);
 
       selector.onBufferingChanged(true, now);
-      selector.onBufferingChanged(false, now);
-      selector.onBufferingChanged(true, now + const Duration(seconds: 11));
-      selector.onBufferingChanged(false, now + const Duration(seconds: 11));
+      selector.onBufferingChanged(false, now + const Duration(seconds: 2));
+      selector.onBufferingChanged(true, now + const Duration(seconds: 31));
+      selector.onBufferingChanged(false, now + const Duration(seconds: 33));
+      selector.onBufferingChanged(true, now + const Duration(seconds: 35));
 
-      expect(selector.onBufferingChanged(true, now + const Duration(seconds: 12)), isFalse);
+      expect(selector.onBufferingChanged(false, now + const Duration(seconds: 37)), isFalse);
       expect(selector.index, 0);
     });
 
     test('已是最低档时不再降级', () {
       final selector = fresh();
       const now = Duration(seconds: 100);
-      var tick = 0;
+      var sec = 0;
       bool stall() {
-        final t = now + Duration(seconds: tick++);
-        final downgraded = selector.onBufferingChanged(true, t);
-        selector.onBufferingChanged(false, t);
-        return downgraded;
+        final start = now + Duration(seconds: sec);
+        sec += 3;
+        selector.onBufferingChanged(true, start);
+        return selector.onBufferingChanged(false, start + const Duration(seconds: 2));
       }
 
-      // 两轮降级到最低档，第三轮不再生效
+      // 第一轮降级到 720P
       for (var i = 0; i < 3; i++) {
         stall();
       }
+      expect(selector.index, 1);
+
+      // 跳过 30s 冷却期后第二轮降级到 480P（最低档）
+      sec += 35;
       for (var i = 0; i < 3; i++) {
         stall();
       }
       expect(selector.index, 2);
 
+      // 冷却期后再卡顿也不会再降级
+      sec += 35;
       var downgraded = false;
       for (var i = 0; i < 3; i++) {
         downgraded = stall() || downgraded;
@@ -162,15 +196,17 @@ void main() {
       const now = Duration(seconds: 100);
 
       for (var i = 0; i < 3; i++) {
-        selector.onBufferingChanged(true, now + Duration(seconds: i));
-        selector.onBufferingChanged(false, now + Duration(seconds: i));
+        final t = now + Duration(seconds: i * 3);
+        selector.onBufferingChanged(true, t);
+        selector.onBufferingChanged(false, t + const Duration(seconds: 2));
       }
       expect(selector.index, 0);
 
       selector.resumeAuto();
       for (var i = 0; i < 3; i++) {
-        selector.onBufferingChanged(true, now + Duration(seconds: 10 + i));
-        selector.onBufferingChanged(false, now + Duration(seconds: 10 + i));
+        final t = now + Duration(seconds: 20 + i * 3);
+        selector.onBufferingChanged(true, t);
+        selector.onBufferingChanged(false, t + const Duration(seconds: 2));
       }
       expect(selector.index, 1);
     });

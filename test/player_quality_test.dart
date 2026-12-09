@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/features/player/preview_player.dart';
+import 'package:litedl/features/player/quality_selector.dart';
 import 'package:litedl/features/player/video_player_page.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 
@@ -97,6 +98,9 @@ VideoVariant _variant(String label, String url, int height) {
 }
 
 void main() {
+  setUp(PlayerQualityPinStore.clear);
+  tearDown(PlayerQualityPinStore.clear);
+
   Widget wrap(Widget child) {
     return MaterialApp(
       theme: buildAppTheme(Brightness.light),
@@ -158,6 +162,7 @@ void main() {
 
   testWidgets('连续缓冲自动降一档并展示提示浮层', (tester) async {
     final factory = _Factory();
+    var fakeNow = const Duration(seconds: 100);
     await tester.pumpWidget(
       wrap(
         VideoPlayerPage(
@@ -168,6 +173,8 @@ void main() {
             _variant('720P', 'https://cdn.example.org/720.m3u8', 720),
           ],
           previewBuilder: factory.call,
+          seekGracePeriod: Duration.zero,
+          now: () => fakeNow,
         ),
       ),
     );
@@ -175,8 +182,10 @@ void main() {
 
     final first = factory.created.first;
     for (var i = 0; i < 3; i++) {
+      fakeNow += const Duration(seconds: 3);
       await first.setBuffering(true);
       await tester.pump();
+      fakeNow += const Duration(seconds: 2);
       await first.setBuffering(false);
       await tester.pump();
     }
@@ -191,41 +200,55 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('手动钉住当前画质后不再自动降级', (tester) async {
+  testWidgets('手动钉住当前画质后不再自动降级，且重进同一视频保持固定画质', (tester) async {
     final factory = _Factory();
-    await tester.pumpWidget(
-      wrap(
-        VideoPlayerPage(
-          source: 'https://cdn.example.org/master.m3u8',
-          isNetwork: true,
-          variants: [
-            _variant('1080P', 'https://cdn.example.org/1080.m3u8', 1080),
-            _variant('720P', 'https://cdn.example.org/720.m3u8', 720),
-          ],
-          previewBuilder: factory.call,
-        ),
-      ),
-    );
+    var fakeNow = const Duration(seconds: 100);
+    Widget buildPage() => wrap(
+          VideoPlayerPage(
+            source: 'https://cdn.example.org/master.m3u8',
+            isNetwork: true,
+            variants: [
+              _variant('1080P', 'https://cdn.example.org/1080.m3u8', 1080),
+              _variant('720P', 'https://cdn.example.org/720.m3u8', 720),
+            ],
+            previewBuilder: factory.call,
+            seekGracePeriod: Duration.zero,
+            now: () => fakeNow,
+          ),
+        );
+
+    await tester.pumpWidget(buildPage());
     await flush(tester);
 
     await tester.tap(find.text('画质 1080P'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('1080P'));
+    await tester.tap(find.text('720P'));
     await tester.pumpAndSettle();
     final swapsAfterPin = factory.targets.length;
 
     final pinned = factory.created.last;
     for (var i = 0; i < 3; i++) {
+      fakeNow += const Duration(seconds: 3);
       await pinned.setBuffering(true);
       await tester.pump();
+      fakeNow += const Duration(seconds: 2);
       await pinned.setBuffering(false);
       await tester.pump();
     }
     await settleSwap(tester);
 
     expect(factory.targets.length, swapsAfterPin);
-    expect(find.byKey(const Key('qualityHint')), findsNothing);
-    expect(find.text('画质 1080P'), findsOneWidget);
+    expect(find.text('网络较慢，已自动切换至 720P'), findsNothing);
+    expect(find.text('画质 720P'), findsOneWidget);
+
+    // 退出后重新打开同一视频，仍保留 720P 手动固定状态。
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(buildPage());
+    await flush(tester);
+    await settleSwap(tester);
+
+    expect((factory.targets.last as NetworkTarget).url, 'https://cdn.example.org/720.m3u8');
+    expect(find.text('画质 720P'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });

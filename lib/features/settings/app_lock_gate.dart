@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
+import 'package:litedl/shared/utils/screen_orientation_helper.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
 
 /// 应用锁门禁：开启后冷启动与从后台返回都需通过系统验证才显示内容。
@@ -9,10 +12,12 @@ class AppLockGate extends StatefulWidget {
     super.key,
     required this.controller,
     required this.child,
+    this.portraitWaitTimeout = const Duration(milliseconds: 350),
   });
 
   final DownloadsController controller;
   final Widget child;
+  final Duration portraitWaitTimeout;
 
   @override
   State<AppLockGate> createState() => _AppLockGateState();
@@ -23,12 +28,17 @@ class _AppLockGateState extends State<AppLockGate>
   late bool _locked = widget.controller.appLockEnabled;
   late bool _pendingAutoUnlock = _locked;
   bool _authenticating = false;
+  Completer<void>? _portraitWaiter;
+  Timer? _portraitTimeoutTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_onControllerChanged);
+    if (_locked) {
+      unawaited(ScreenOrientationHelper.enterLockPortraitOverride());
+    }
     if (_locked && _pendingAutoUnlock) {
       _pendingAutoUnlock = false;
       WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
@@ -37,6 +47,10 @@ class _AppLockGateState extends State<AppLockGate>
 
   @override
   void dispose() {
+    _cancelPortraitWait();
+    if (_locked) {
+      unawaited(ScreenOrientationHelper.exitLockPortraitOverride());
+    }
     widget.controller.removeListener(_onControllerChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -44,10 +58,23 @@ class _AppLockGateState extends State<AppLockGate>
 
   void _onControllerChanged() {
     if (!widget.controller.appLockEnabled && _locked) {
+      _cancelPortraitWait();
       setState(() {
         _locked = false;
         _pendingAutoUnlock = false;
       });
+      unawaited(ScreenOrientationHelper.exitLockPortraitOverride());
+    }
+  }
+
+  @override
+  void didChangeMetrics() {
+    final waiter = _portraitWaiter;
+    if (waiter == null || waiter.isCompleted || !mounted) return;
+    final view = View.of(context);
+    final size = view.physicalSize;
+    if (size.height >= size.width) {
+      _completePortraitWait();
     }
   }
 
@@ -61,24 +88,63 @@ class _AppLockGateState extends State<AppLockGate>
           _locked = true;
           _pendingAutoUnlock = true;
         });
+        unawaited(ScreenOrientationHelper.enterLockPortraitOverride());
       }
     } else if (state == AppLifecycleState.resumed &&
         _locked &&
         _pendingAutoUnlock) {
       _pendingAutoUnlock = false;
-      _unlock();
+      unawaited(_unlock());
     }
+  }
+
+  void _completePortraitWait() {
+    _portraitTimeoutTimer?.cancel();
+    _portraitTimeoutTimer = null;
+    final waiter = _portraitWaiter;
+    _portraitWaiter = null;
+    if (waiter != null && !waiter.isCompleted) {
+      waiter.complete();
+    }
+  }
+
+  void _cancelPortraitWait() => _completePortraitWait();
+
+  Future<void> _waitForPortraitIfNeeded() async {
+    if (!ScreenOrientationHelper.hasLandscapeContent || !mounted) return;
+    final size = MediaQuery.maybeSizeOf(context);
+    if (size == null || size.height >= size.width) return;
+
+    _cancelPortraitWait();
+    final waiter = Completer<void>();
+    _portraitWaiter = waiter;
+    _portraitTimeoutTimer =
+        Timer(widget.portraitWaitTimeout, _completePortraitWait);
+    await waiter.future;
   }
 
   Future<void> _unlock() async {
     if (_authenticating || !mounted) return;
     setState(() => _authenticating = true);
+    if (ScreenOrientationHelper.hasLandscapeContent) {
+      await ScreenOrientationHelper.enterLockPortraitOverride();
+      await _waitForPortraitIfNeeded();
+    } else {
+      unawaited(ScreenOrientationHelper.enterLockPortraitOverride());
+    }
+    if (!mounted || !_locked) {
+      if (mounted) setState(() => _authenticating = false);
+      return;
+    }
     final ok = await widget.controller.unlockWithAuth();
     if (!mounted) return;
     setState(() {
       _authenticating = false;
       if (ok) _locked = false;
     });
+    if (ok) {
+      unawaited(ScreenOrientationHelper.exitLockPortraitOverride());
+    }
   }
 
   @override
@@ -102,7 +168,7 @@ class _AppLockGateState extends State<AppLockGate>
       color: colors.bgCanvas,
       child: SafeArea(
         child: Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(32),
             child: Column(
               mainAxisSize: MainAxisSize.min,

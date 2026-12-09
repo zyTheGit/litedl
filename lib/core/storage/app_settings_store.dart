@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:litedl/core/models/browser_history_entry.dart';
 import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/core/models/proxy_config.dart';
+import 'package:litedl/core/models/search_engine.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class AppSettingsStore {
   AppSettingsStore._(this._prefs);
 
   final SharedPreferences _prefs;
+
+  SharedPreferences get rawPrefs => _prefs;
 
   static Future<AppSettingsStore> create() async {
     final prefs = await SharedPreferences.getInstance();
@@ -28,11 +31,14 @@ class AppSettingsStore {
   static const _kWhitelist = 'cfg_sniff_whitelist';
   static const _kHistory = 'cfg_browser_history';
   static const _kConfirmCrossSite = 'cfg_confirm_cross_site';
+  static const _kConfirmExitCleanup = 'cfg_confirm_exit_cleanup';
   static const _kBlockWebRtc = 'cfg_block_webrtc';
   static const _kAppLock = 'cfg_app_lock';
   static const _kProxyMode = 'cfg_proxy_mode';
   static const _kProxyHost = 'cfg_proxy_host';
   static const _kProxyPort = 'cfg_proxy_port';
+  static const _kSearchEngineMode = 'cfg_search_engine_mode';
+  static const _kSearchEngineCustom = 'cfg_search_engine_custom';
 
   EngineConfig loadConfig() {
     return EngineConfig(
@@ -118,6 +124,13 @@ class AppSettingsStore {
   Future<void> saveConfirmCrossSiteNavigation(bool value) =>
       _prefs.setBool(_kConfirmCrossSite, value);
 
+  /// 退出前有浏览历史/缓存时弹窗确认是否清理，默认开启。
+  bool loadConfirmExitCleanup() =>
+      _prefs.getBool(_kConfirmExitCleanup) ?? true;
+
+  Future<void> saveConfirmExitCleanup(bool value) =>
+      _prefs.setBool(_kConfirmExitCleanup, value);
+
   /// 防 WebRTC 泄露 IP，默认开启。
   bool loadBlockWebRtc() => _prefs.getBool(_kBlockWebRtc) ?? true;
 
@@ -139,6 +152,16 @@ class AppSettingsStore {
     await _prefs.setString(_kProxyMode, proxy.mode.wire);
     await _prefs.setString(_kProxyHost, proxy.host.trim());
     await _prefs.setInt(_kProxyPort, proxy.port);
+  }
+
+  SearchEngineConfig loadSearchEngine() => SearchEngineConfig(
+        mode: SearchEngineMode.fromWire(_prefs.getString(_kSearchEngineMode)),
+        customTemplate: _prefs.getString(_kSearchEngineCustom) ?? '',
+      );
+
+  Future<void> saveSearchEngine(SearchEngineConfig config) async {
+    await _prefs.setString(_kSearchEngineMode, config.mode.wire);
+    await _prefs.setString(_kSearchEngineCustom, config.customTemplate.trim());
   }
 
   String _encodeRules(List<FilterRule> rules) =>

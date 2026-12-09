@@ -11,9 +11,14 @@ import 'package:litedl/features/settings/system_settings_section.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.controller});
+  const SettingsPage({
+    super.key,
+    required this.controller,
+    this.isActive = false,
+  });
 
   final DownloadsController controller;
+  final bool isActive;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -30,6 +35,7 @@ class _SettingsPageState extends State<SettingsPage>
   SettingsSectionId _activeSection = SettingsSectionId.download;
   int _scrollSeq = 0;
   bool _programmaticScrolling = false;
+  int _cacheRefreshToken = 0;
 
   @override
   void initState() {
@@ -39,9 +45,20 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   @override
+  void didUpdateWidget(covariant SettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive) {
+      unawaited(widget.controller.verifySaveDirAccess());
+      setState(() => _cacheRefreshToken++);
+    }
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       widget.controller.refreshSystemStatus();
+      unawaited(widget.controller.verifySaveDirAccess());
+      if (mounted) setState(() => _cacheRefreshToken++);
     }
   }
 
@@ -224,11 +241,17 @@ class _SettingsPageState extends State<SettingsPage>
                         onConfirmChanged: ctrl.setConfirmCrossSiteNavigation,
                         historyCount: ctrl.browserHistory.length,
                         loadCacheBytes: ctrl.getBrowserCacheBytes,
+                        cacheRefreshToken: _cacheRefreshToken,
+                        confirmExitCleanup: ctrl.confirmExitCleanup,
+                        onConfirmExitCleanupChanged: ctrl.setConfirmExitCleanup,
                         onClearBrowserData: () async {
                           await clearBrowserCache();
                           await ctrl.clearBrowserHistory();
+                          ctrl.markBrowserCacheCleared();
                         },
                         onClearCookies: clearBrowserCookiesAndSiteData,
+                        searchEngine: ctrl.searchEngine,
+                        onSearchEngineChanged: ctrl.updateSearchEngine,
                       ),
                     ),
                     const SizedBox(height: 16),

@@ -90,7 +90,7 @@ class _BlockDomainSheetState extends State<_BlockDomainSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              '命中该关键字的媒体地址与来源页将不再出现在嗅探列表，可在「设置 · 嗅探」中随时增删改。',
+              '命中该域名的跨站跳转将自动静默拦截，且不再出现在嗅探列表，可在「设置 · 嗅探」中随时增删改。',
               style: AppTypography.meta.copyWith(color: colors.textMuted),
             ),
             const SizedBox(height: 14),

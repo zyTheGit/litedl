@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'package:litedl/core/models/download_models.dart';
+import 'package:litedl/core/models/search_engine.dart';
 import 'package:litedl/features/settings/filter_rule_section.dart';
+import 'package:litedl/features/settings/search_engine_row.dart';
 import 'package:litedl/features/settings/settings_group.dart';
 import 'package:litedl/features/settings/storage_maintenance_section.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
@@ -21,6 +23,11 @@ class SniffSettingsSection extends StatefulWidget {
     required this.loadCacheBytes,
     required this.onClearBrowserData,
     this.onClearCookies,
+    this.cacheRefreshToken = 0,
+    this.confirmExitCleanup = true,
+    this.onConfirmExitCleanupChanged,
+    this.searchEngine = const SearchEngineConfig(),
+    this.onSearchEngineChanged,
   });
 
   final List<FilterRule> blacklist;
@@ -34,6 +41,11 @@ class SniffSettingsSection extends StatefulWidget {
   final Future<int> Function() loadCacheBytes;
   final Future<void> Function() onClearBrowserData;
   final Future<void> Function()? onClearCookies;
+  final int cacheRefreshToken;
+  final bool confirmExitCleanup;
+  final ValueChanged<bool>? onConfirmExitCleanupChanged;
+  final SearchEngineConfig searchEngine;
+  final ValueChanged<SearchEngineConfig>? onSearchEngineChanged;
 
   @override
   State<SniffSettingsSection> createState() => _SniffSettingsSectionState();
@@ -96,9 +108,23 @@ class _SniffSettingsSectionState extends State<SniffSettingsSection> {
           value: widget.confirmCrossSiteNavigation,
           onChanged: widget.onConfirmChanged,
         ),
+        if (widget.onSearchEngineChanged != null)
+          SearchEngineRow(
+            config: widget.searchEngine,
+            onChanged: widget.onSearchEngineChanged!,
+          ),
+        if (widget.onConfirmExitCleanupChanged != null)
+          SettingsSwitchRow(
+            key: const Key('confirmExitCleanupRow'),
+            title: '退出前提示清理浏览数据',
+            subtitle: '退出应用前存在浏览记录或网页缓存时弹窗提醒',
+            value: widget.confirmExitCleanup,
+            onChanged: widget.onConfirmExitCleanupChanged!,
+          ),
         StorageMaintenanceSection(
           historyCount: widget.historyCount,
           loadCacheBytes: widget.loadCacheBytes,
+          refreshToken: widget.cacheRefreshToken,
           onClear: widget.onClearBrowserData,
           onClearCookies: widget.onClearCookies,
         ),

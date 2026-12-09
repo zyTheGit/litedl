@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -36,6 +37,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var eventListener: ((List<Map<String, Any?>>) -> Unit)? = null
     private var pendingSaveDirResult: MethodChannel.Result? = null
     private val appLockHelper by lazy { AppLockHelper(this) }
+    private val webViewCacheStore by lazy { WebViewCacheStore(cacheDir, filesDir.parentFile) }
 
     /**
      * SAF 目录选择：允许用户选择自定义保存目录并持久化授权。
@@ -137,20 +139,18 @@ class MainActivity : FlutterFragmentActivity() {
         super.onDestroy()
     }
 
-    /** 内置浏览器网页缓存大小（WebView HTTP/资源缓存），不含下载临时分片。 */
-    private fun webViewCacheBytes(): Long {
-        val dataRoot = filesDir.parentFile
-        val candidates = listOfNotNull(
-            File(cacheDir, "WebView"),
-            dataRoot?.let { File(it, "app_webview/Default/HTTP Cache") },
-            dataRoot?.let { File(it, "app_webview/Default/Code Cache") }
-        )
-        return candidates.sumOf { dirSize(it) }
-    }
-
-    private fun dirSize(dir: File): Long {
-        if (!dir.exists()) return 0L
-        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    /** 内置浏览器网页缓存清理后等待 Chromium 异步刷盘，再同步清除残余磁盘文件。 */
+    private suspend fun clearBrowserCacheAndWait(): Long {
+        var last = webViewCacheStore.measureBytes()
+        for (i in 0 until 4) {
+            if (last == 0L) return 0L
+            delay(100)
+            val current = webViewCacheStore.measureBytes()
+            if (current == 0L) return 0L
+            if (current == last) break
+            last = current
+        }
+        return webViewCacheStore.clearResidualFiles()
     }
 
     private fun openBatteryOptimizationSettingsFromActivity() {
@@ -327,7 +327,8 @@ class MainActivity : FlutterFragmentActivity() {
                             val paths = call.argument<List<String>>("paths").orEmpty()
                             paths.associateWith { pathExists(it) }
                         }
-                        "getBrowserCacheSize" -> webViewCacheBytes()
+                        "getBrowserCacheSize" -> webViewCacheStore.measureBytes()
+                        "clearBrowserCache" -> clearBrowserCacheAndWait()
                         "getAvailableStorageBytes" -> StatFs(cacheDir.absolutePath).availableBytes
                         "getAppLockCapability" -> appLockHelper.capability()
                         else -> throw NotImplementedError("Unsupported method: ${call.method}")

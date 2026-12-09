@@ -8,6 +8,7 @@ void main() {
     required int historyCount,
     required Future<void> Function() onClear,
     Future<int> Function()? loadCacheBytes,
+    int refreshToken = 0,
   }) {
     return MaterialApp(
       theme: buildAppTheme(Brightness.light),
@@ -16,6 +17,7 @@ void main() {
           historyCount: historyCount,
           loadCacheBytes: loadCacheBytes ?? () async => 0,
           onClear: onClear,
+          refreshToken: refreshToken,
         ),
       ),
     );
@@ -85,5 +87,34 @@ void main() {
 
     expect(find.text('清除失败，请稍后重试'), findsOneWidget);
     expect(find.text('已清除网页缓存与浏览记录'), findsNothing);
+  });
+
+  testWidgets('refreshToken 变化时重新测量最新缓存并在单次清除后归零', (tester) async {
+    var reportedBytes = 400 * 1024;
+    await tester.pumpWidget(wrap(
+      historyCount: 2,
+      loadCacheBytes: () async => reportedBytes,
+      onClear: () async => reportedBytes = 0,
+      refreshToken: 0,
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('网页缓存 400 KB · 浏览记录 2 条'), findsOneWidget);
+
+    reportedBytes = 30 * 1024 * 1024;
+    await tester.pumpWidget(wrap(
+      historyCount: 2,
+      loadCacheBytes: () async => reportedBytes,
+      onClear: () async => reportedBytes = 0,
+      refreshToken: 1,
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('网页缓存 30.0 MB · 浏览记录 2 条'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('clearBrowserDataBtn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '清除'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('网页缓存 0 B · 浏览记录 2 条'), findsOneWidget);
   });
 }

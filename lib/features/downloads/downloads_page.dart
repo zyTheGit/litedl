@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:litedl/core/models/download_models.dart';
+import 'package:litedl/features/downloads/batch_import_sheet.dart';
 import 'package:litedl/features/downloads/downloads_batch_bar.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/downloads/downloads_empty_state.dart';
+import 'package:litedl/features/downloads/downloads_search_bar.dart';
 import 'package:litedl/features/downloads/failure_detail_sheet.dart';
 import 'package:litedl/features/downloads/task_action_sheet.dart';
 import 'package:litedl/features/downloads/task_row.dart';
@@ -32,6 +34,9 @@ class DownloadsPage extends StatefulWidget {
 class _DownloadsPageState extends State<DownloadsPage>
     with WidgetsBindingObserver {
   _DownloadFilter _filter = _DownloadFilter.active;
+  String _searchQuery = '';
+  bool _multiSelect = false;
+  final Set<String> _selectedIds = <String>{};
 
   @override
   void initState() {
@@ -71,28 +76,31 @@ class _DownloadsPageState extends State<DownloadsPage>
                 '下载',
                 style: AppTypography.title.copyWith(color: colors.textPrimary),
               ),
-              FilledButton.icon(
-                key: const Key('openNewTaskBtn'),
-                onPressed: () => showCreateTaskSheet(context, widget.controller),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colors.accent,
-                  foregroundColor: colors.onAccent,
-                  minimumSize: const Size(0, 34),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _headerActionButton(
+                    buttonKey: const Key('openBatchImportBtn'),
+                    colors: colors,
+                    icon: AppIconKind.download,
+                    label: '批量',
+                    primary: false,
+                    onPressed: () => showBatchImportSheet(
+                      context,
+                      defaultFormat: widget.controller.config.defaultFormat,
+                      onImport: (urls, fmt) =>
+                          widget.controller.importBatchUrls(urls, fmt),
+                    ),
                   ),
-                ),
-                icon: AppIcon(AppIconKind.plus, size: 15, color: colors.onAccent),
-                label: Text(
-                  '新建',
-                  maxLines: 1,
-                  softWrap: false,
-                  style: AppTypography.metaSemiBold.copyWith(
-                    color: colors.onAccent,
+                  const SizedBox(width: 8),
+                  _headerActionButton(
+                    buttonKey: const Key('openNewTaskBtn'),
+                    colors: colors,
+                    icon: AppIconKind.plus,
+                    label: '新建',
+                    onPressed: () => showCreateTaskSheet(context, widget.controller),
                   ),
-                ),
+                ],
               ),
             ],
           ),
@@ -103,6 +111,19 @@ class _DownloadsPageState extends State<DownloadsPage>
             builder: (context, _) {
               final active = widget.controller.activeTasks;
               final completed = widget.controller.completedTasks;
+              final q = _searchQuery.trim().toLowerCase();
+              final currentRaw =
+                  _filter == _DownloadFilter.active ? active : completed;
+              final filtered = q.isEmpty
+                  ? currentRaw
+                  : currentRaw
+                      .where((t) =>
+                          t.name.toLowerCase().contains(q) ||
+                          t.sourceUrl.toLowerCase().contains(q))
+                      .toList();
+              final visibleIds = filtered.map((e) => e.id).toSet();
+              final selectedVisible =
+                  _selectedIds.where(visibleIds.contains).toList();
 
               return Column(
                 children: [
@@ -112,7 +133,10 @@ class _DownloadsPageState extends State<DownloadsPage>
                     child: SegmentedControl<_DownloadFilter>(
                       value: _filter,
                       onChanged: (next) {
-                        setState(() => _filter = next);
+                        setState(() {
+                          _filter = next;
+                          _selectedIds.clear();
+                        });
                         if (next == _DownloadFilter.completed) {
                           unawaited(widget.controller.refreshMissingFiles());
                         }
@@ -129,25 +153,58 @@ class _DownloadsPageState extends State<DownloadsPage>
                       ],
                     ),
                   ),
+                  if (currentRaw.isNotEmpty || q.isNotEmpty)
+                    DownloadsSearchBar(
+                      initialQuery: _searchQuery,
+                      isMultiSelectMode: _multiSelect,
+                      onChanged: (val) => setState(() => _searchQuery = val),
+                      onToggleMultiSelect: () => setState(() {
+                        _multiSelect = !_multiSelect;
+                        if (!_multiSelect) _selectedIds.clear();
+                      }),
+                    ),
+                  if (_multiSelect)
+                    DownloadsMultiSelectBar(
+                      selectedCount: selectedVisible.length,
+                      totalCount: filtered.length,
+                      onSelectAll: () => setState(() {
+                        _selectedIds.addAll(visibleIds);
+                      }),
+                      onClearSelection: () => setState(() {
+                        _selectedIds.clear();
+                      }),
+                      onPauseSelected: () =>
+                          widget.controller.pauseTasks(selectedVisible),
+                      onResumeSelected: () =>
+                          widget.controller.resumeTasks(selectedVisible),
+                      onRetrySelected: () =>
+                          widget.controller.retryTasks(selectedVisible),
+                      onDeleteSelected: () async {
+                        await widget.controller.deleteTasks(selectedVisible);
+                        if (mounted) {
+                          setState(() {
+                            _selectedIds.clear();
+                            _multiSelect = false;
+                          });
+                        }
+                      },
+                    )
+                  else if (_filter == _DownloadFilter.active)
+                    DownloadsBatchBar(
+                      showBatchActions: active.length >= 2 && q.isEmpty,
+                      hasRunning: active.any((t) =>
+                          t.status == TaskStatus.downloading ||
+                          t.status == TaskStatus.queued),
+                      hasPaused: active.any((t) =>
+                          t.status == TaskStatus.paused ||
+                          t.status == TaskStatus.failed),
+                      onPauseAll: widget.controller.pauseAllTasks,
+                      onResumeAll: widget.controller.resumeAllTasks,
+                    ),
                   Expanded(
                     child: _filter == _DownloadFilter.active
-                        ? Column(
-                            children: [
-                              DownloadsBatchBar(
-                                showBatchActions: active.length >= 2,
-                                hasRunning: active.any((t) =>
-                                    t.status == TaskStatus.downloading ||
-                                    t.status == TaskStatus.queued),
-                                hasPaused: active.any((t) =>
-                                    t.status == TaskStatus.paused ||
-                                    t.status == TaskStatus.failed),
-                                onPauseAll: widget.controller.pauseAllTasks,
-                                onResumeAll: widget.controller.resumeAllTasks,
-                              ),
-                              Expanded(child: _buildActiveList(context, active)),
-                            ],
-                          )
-                        : _buildCompletedList(context, completed),
+                        ? _buildActiveList(context, filtered, q.isNotEmpty)
+                        : _buildCompletedList(context, filtered, q.isNotEmpty),
                   ),
                 ],
               );
@@ -158,15 +215,27 @@ class _DownloadsPageState extends State<DownloadsPage>
     );
   }
 
-  Widget _buildActiveList(BuildContext context, List<DownloadTask> active) {
+  Widget _buildActiveList(
+    BuildContext context,
+    List<DownloadTask> active,
+    bool hasSearch,
+  ) {
     final colors = context.appColors;
     if (active.isEmpty) {
+      if (hasSearch) {
+        return Center(
+          child: Text(
+            '未找到匹配任务',
+            style: AppTypography.body.copyWith(color: colors.textMuted),
+          ),
+        );
+      }
       return DownloadsEmptyState(
         onCreateTask: () => showCreateTaskSheet(context, widget.controller),
       );
     }
 
-    final showDragHandle = active.length >= 2;
+    final showDragHandle = active.length >= 2 && !hasSearch && !_multiSelect;
     return ReorderableListView.builder(
       padding: const EdgeInsets.only(bottom: 24),
       buildDefaultDragHandles: false,
@@ -182,10 +251,15 @@ class _DownloadsPageState extends State<DownloadsPage>
               border: Border(bottom: BorderSide(color: colors.borderHairline)),
             ),
             child: TaskRow(
-            task: task,
-            index: index,
-            showDragHandle: showDragHandle,
-            outputMissing: widget.controller.isOutputMissing(task.outputPath),
+              task: task,
+              index: index,
+              showDragHandle: showDragHandle,
+              selectionMode: _multiSelect,
+              selected: _selectedIds.contains(task.id),
+              onToggleSelect: () => setState(() {
+                if (!_selectedIds.remove(task.id)) _selectedIds.add(task.id);
+              }),
+              outputMissing: widget.controller.isOutputMissing(task.outputPath),
             onPrimaryAction: () => _handlePrimaryAction(context, task),
             onMoreAction: () => showTaskActionSheet(context, widget.controller, task),
             onShowFailureDetail: () => showFailureDetailSheet(
@@ -200,14 +274,18 @@ class _DownloadsPageState extends State<DownloadsPage>
     );
   }
 
-  Widget _buildCompletedList(BuildContext context, List<DownloadTask> completed) {
+  Widget _buildCompletedList(
+    BuildContext context,
+    List<DownloadTask> completed,
+    bool hasSearch,
+  ) {
     final colors = context.appColors;
     if (completed.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            '暂无已完成视频',
+            hasSearch ? '未找到匹配任务' : '暂无已完成视频',
             style: AppTypography.body.copyWith(color: colors.textMuted),
           ),
         ),
@@ -230,6 +308,11 @@ class _DownloadsPageState extends State<DownloadsPage>
             task: task,
             index: index,
             showDragHandle: false,
+            selectionMode: _multiSelect,
+            selected: _selectedIds.contains(task.id),
+            onToggleSelect: () => setState(() {
+              if (!_selectedIds.remove(task.id)) _selectedIds.add(task.id);
+            }),
             outputMissing: widget.controller.isOutputMissing(task.outputPath),
             onPrimaryAction: () => _handlePrimaryAction(context, task),
             onMoreAction: () => showTaskActionSheet(context, widget.controller, task),
@@ -273,9 +356,8 @@ class _DownloadsPageState extends State<DownloadsPage>
           await Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => VideoPlayerPage(
-                source: path,
-                title: task.name,
-                downloadsController: widget.controller,
+                source: path, title: task.name,
+                autoLandscape: true, downloadsController: widget.controller,
               ),
             ),
           );
@@ -283,4 +365,35 @@ class _DownloadsPageState extends State<DownloadsPage>
     }
   }
 
+  Widget _headerActionButton({
+    required Key buttonKey,
+    required AppColors colors,
+    required AppIconKind icon,
+    required String label,
+    required VoidCallback onPressed,
+    bool primary = true,
+  }) {
+    final bg = primary ? colors.accent : colors.bgSecondary;
+    final fg = primary ? colors.onAccent : colors.textPrimary;
+    return FilledButton.icon(
+      key: buttonKey,
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: bg,
+        foregroundColor: fg,
+        side: primary ? BorderSide.none : BorderSide(color: colors.borderHairline),
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      icon: AppIcon(icon, size: 15, color: fg),
+      label: Text(
+        label,
+        maxLines: 1,
+        softWrap: false,
+        style: AppTypography.metaSemiBold.copyWith(color: fg),
+      ),
+    );
+  }
 }

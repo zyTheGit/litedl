@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:litedl/core/gateway/download_engine_gateway.dart';
 import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/core/models/proxy_config.dart';
+import 'package:litedl/core/models/search_engine.dart';
 import 'package:litedl/core/storage/app_settings_store.dart';
 import 'package:litedl/core/storage/browser_history_log.dart';
+import 'package:litedl/features/browser/browser_bookmarks_store.dart';
 import 'package:litedl/features/browser/browser_proxy_bridge.dart';
+import 'package:litedl/features/downloads/downloads_diff_utils.dart';
 
 class DownloadsController extends ChangeNotifier {
   DownloadsController({
@@ -20,9 +23,11 @@ class DownloadsController extends ChangeNotifier {
     _whitelist = settingsStore.loadWhitelist();
     _confirmCrossSiteNavigation =
         settingsStore.loadConfirmCrossSiteNavigation();
+    _confirmExitCleanup = settingsStore.loadConfirmExitCleanup();
     _blockWebRtc = settingsStore.loadBlockWebRtc();
     _appLockEnabled = settingsStore.loadAppLock();
     _proxyConfig = settingsStore.loadProxyConfig();
+    _searchEngine = settingsStore.loadSearchEngine();
     browserHistory = BrowserHistoryLog(
       initial: settingsStore.loadBrowserHistory(),
       // 记录变化即刻落盘；写盘失败不打断浏览。
@@ -38,6 +43,8 @@ class DownloadsController extends ChangeNotifier {
 
   /// 浏览记录的唯一状态源：嗅探页记录/查看，设置页清空，共用同一份内存与落盘。
   late final BrowserHistoryLog browserHistory;
+  late final BrowserBookmarksStore browserBookmarks =
+      BrowserBookmarksStore(settingsStore.rawPrefs);
 
   StreamSubscription<List<DownloadTask>>? _sub;
   final ValueNotifier<int> _filterRulesVersion = ValueNotifier<int>(0);
@@ -47,10 +54,14 @@ class DownloadsController extends ChangeNotifier {
   late List<FilterRule> _blacklist;
   late List<FilterRule> _whitelist;
   late bool _confirmCrossSiteNavigation;
+  late bool _confirmExitCleanup;
+  int _browserCacheBytes = 0;
+  bool _browserCacheDirty = false;
   late bool _blockWebRtc;
   late bool _appLockEnabled;
   bool _authInFlight = false;
   late ProxyConfig _proxyConfig;
+  late SearchEngineConfig _searchEngine;
   SystemStatus _systemStatus = const SystemStatus(
     notificationsGranted: true,
     batteryOptimizationIgnored: false,
@@ -71,12 +82,16 @@ class DownloadsController extends ChangeNotifier {
 
   /// 嗅探页跳转到其它站点前是否弹框确认（默认开启）。
   bool get confirmCrossSiteNavigation => _confirmCrossSiteNavigation;
+  bool get confirmExitCleanup => _confirmExitCleanup;
+  bool get hasBrowserCleanupData =>
+      browserHistory.length > 0 || _browserCacheBytes > 0 || _browserCacheDirty;
   bool get blockWebRtc => _blockWebRtc;
   bool get appLockEnabled => _appLockEnabled;
 
   /// 是否正在等待系统验证；应用锁据此区分「自己拉起的验证」与真正切后台。
   bool get authInFlight => _authInFlight;
   ProxyConfig get proxyConfig => _proxyConfig;
+  SearchEngineConfig get searchEngine => _searchEngine;
   SystemStatus get systemStatus => _systemStatus;
   bool get initialized => _initialized;
   Listenable get filterRulesListenable => _filterRulesVersion;
@@ -95,6 +110,7 @@ class DownloadsController extends ChangeNotifier {
       _systemStatus = await gateway.checkPermissionsAndBattery();
       await gateway.setSecureScreen(_appLockEnabled);
       await refreshMissingFiles();
+      _browserCacheBytes = await gateway.getBrowserCacheBytes();
     } catch (_) {
       // Non-fatal in unit tests or unsupported desktop hosts.
     }
@@ -103,7 +119,7 @@ class DownloadsController extends ChangeNotifier {
 
     _sub ??= gateway.taskUpdates.listen(
       (snapshot) {
-        if (_taskListsEqual(_tasks, snapshot)) return;
+        if (taskListsEqual(_tasks, snapshot)) return;
         _tasks = snapshot;
         notifyListeners();
       },
@@ -206,7 +222,7 @@ class DownloadsController extends ChangeNotifier {
           task.outputPath!,
     ];
     final missing = await gateway.findMissingFiles(paths);
-    if (_setEquals(missing, _missingOutputPaths)) return;
+    if (stringSetEquals(missing, _missingOutputPaths)) return;
     _missingOutputPaths = missing;
     notifyListeners();
   }
@@ -253,13 +269,89 @@ class DownloadsController extends ChangeNotifier {
     }
   }
 
-  Future<int> getBrowserCacheBytes() => gateway.getBrowserCacheBytes();
+  Future<int> getBrowserCacheBytes() async {
+    final bytes = await gateway.getBrowserCacheBytes();
+    _browserCacheBytes = bytes;
+    return bytes;
+  }
+
+  void markBrowserCacheDirty() {
+    if (_browserCacheDirty) return;
+    _browserCacheDirty = true;
+    notifyListeners();
+  }
+
+  void markBrowserCacheCleared() {
+    if (_browserCacheBytes == 0 && !_browserCacheDirty) return;
+    _browserCacheBytes = 0;
+    _browserCacheDirty = false;
+    notifyListeners();
+  }
 
   Future<int> getAvailableStorageBytes() => gateway.getAvailableStorageBytes();
 
   Future<void> pauseAllTasks() => gateway.pauseAllTasks();
 
   Future<void> resumeAllTasks() => gateway.resumeAllTasks();
+
+  Future<void> pauseTasks(Iterable<String> ids) async {
+    for (final id in ids) {
+      await gateway.pauseTask(id);
+    }
+  }
+
+  Future<void> resumeTasks(Iterable<String> ids) async {
+    for (final id in ids) {
+      await gateway.resumeTask(id);
+    }
+  }
+
+  Future<void> retryTasks(Iterable<String> ids) async {
+    for (final id in ids) {
+      await gateway.retryTask(id);
+    }
+  }
+
+  Future<void> deleteTasks(
+    Iterable<String> ids, {
+    bool deleteLocalFile = false,
+  }) async {
+    for (final id in ids) {
+      await gateway.deleteTask(id, deleteLocalFile: deleteLocalFile);
+    }
+  }
+
+  /// 批量导入多条链接：逐条探测并入队，单条失败不影响其余条目。
+  Future<int> importBatchUrls(
+    List<String> urls,
+    TargetFormat format, {
+    Map<String, String> headers = const {},
+  }) async {
+    var created = 0;
+    for (final url in urls) {
+      try {
+        final probe = await gateway.probeUrl(url, headers: headers);
+        if (probe.isDrm || probe.isLive) continue;
+        final variant = probe.variants.isNotEmpty ? probe.variants.first : null;
+        await gateway.createTask(
+          sourceUrl: url,
+          name: probe.suggestedName,
+          targetFormat: probe.sourceType == SourceType.m3u8
+              ? format
+              : (probe.sourceType == SourceType.mkv
+                  ? TargetFormat.mkv
+                  : TargetFormat.mp4),
+          headers: headers,
+          selectedVariantUrl: variant?.url ?? url,
+          selectedAudioUrl: variant?.defaultAudioTrack?.url,
+        );
+        created++;
+      } on Object {
+        // 跳过无法解析的无效链接
+      }
+    }
+    return created;
+  }
 
   Future<void> updateProxyConfig(ProxyConfig next) async {
     if (next == _proxyConfig) return;
@@ -268,6 +360,13 @@ class DownloadsController extends ChangeNotifier {
     await settingsStore.saveProxyConfig(next);
     await gateway.updateConfig(_config, proxy: next);
     await _proxyApplier(next);
+  }
+
+  Future<void> updateSearchEngine(SearchEngineConfig next) async {
+    if (next == _searchEngine) return;
+    _searchEngine = next;
+    notifyListeners();
+    await settingsStore.saveSearchEngine(next);
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -282,6 +381,13 @@ class DownloadsController extends ChangeNotifier {
     _confirmCrossSiteNavigation = value;
     notifyListeners();
     await settingsStore.saveConfirmCrossSiteNavigation(value);
+  }
+
+  Future<void> setConfirmExitCleanup(bool value) async {
+    if (value == _confirmExitCleanup) return;
+    _confirmExitCleanup = value;
+    notifyListeners();
+    await settingsStore.saveConfirmExitCleanup(value);
   }
 
   /// 清空浏览记录（设置页入口）；没有内容可清时不触发重建。
@@ -367,39 +473,3 @@ class DownloadsController extends ChangeNotifier {
 }
 
 enum AppLockToggleResult { updated, cancelled, unavailable }
-
-bool _setEquals(Set<String> a, Set<String> b) {
-  if (a.length != b.length) return false;
-  return a.containsAll(b);
-}
-
-bool _taskListsEqual(List<DownloadTask> a, List<DownloadTask> b) {
-  if (identical(a, b)) return true;
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    final x = a[i];
-    final y = b[i];
-    if (x.id != y.id ||
-        x.name != y.name ||
-        x.status != y.status ||
-        x.queueOrder != y.queueOrder ||
-        x.selectedVariantUrl != y.selectedVariantUrl ||
-        x.selectedAudioUrl != y.selectedAudioUrl ||
-        x.audioLabel != y.audioLabel ||
-        x.qualityLabel != y.qualityLabel ||
-        x.codecLabel != y.codecLabel ||
-        x.targetFormat != y.targetFormat ||
-        x.totalBytes != y.totalBytes ||
-        x.downloadedBytes != y.downloadedBytes ||
-        x.totalUnits != y.totalUnits ||
-        x.completedUnits != y.completedUnits ||
-        x.progress != y.progress ||
-        x.speedBytesPerSec != y.speedBytesPerSec ||
-        x.outputPath != y.outputPath ||
-        x.errorMsg != y.errorMsg ||
-        x.updatedAt != y.updatedAt) {
-      return false;
-    }
-  }
-  return true;
-}

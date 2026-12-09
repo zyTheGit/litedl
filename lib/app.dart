@@ -1,5 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:litedl/features/browser/browser_back_policy.dart';
+import 'package:litedl/features/browser/browser_cache_cleaner.dart';
 import 'package:litedl/features/browser/browser_page.dart';
+import 'package:litedl/features/browser/exit_cleanup_dialog.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/downloads/downloads_page.dart';
 import 'package:litedl/features/settings/app_lock_gate.dart';
@@ -11,9 +17,13 @@ class LiteDlApp extends StatefulWidget {
   const LiteDlApp({
     super.key,
     required this.controller,
+    this.onExitApp,
+    this.onClearBrowserCache,
   });
 
   final DownloadsController controller;
+  final Future<void> Function()? onExitApp;
+  final Future<void> Function()? onClearBrowserCache;
 
   @override
   State<LiteDlApp> createState() => _LiteDlAppState();
@@ -62,24 +72,95 @@ class _LiteDlAppState extends State<LiteDlApp> {
       themeMode: _themeMode,
       theme: _lightTheme,
       darkTheme: _darkTheme,
-      home: AppLockGate(
+      builder: (context, child) => AppLockGate(
         controller: widget.controller,
-        child: _MainShell(controller: widget.controller),
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: _MainShell(
+        controller: widget.controller,
+        onExitApp: widget.onExitApp ?? SystemNavigator.pop,
+        onClearBrowserCache: widget.onClearBrowserCache ?? clearBrowserCache,
       ),
     );
   }
 }
 
 class _MainShell extends StatefulWidget {
-  const _MainShell({required this.controller});
+  const _MainShell({
+    required this.controller,
+    required this.onExitApp,
+    required this.onClearBrowserCache,
+  });
+
   final DownloadsController controller;
+  final Future<void> Function() onExitApp;
+  final Future<void> Function() onClearBrowserCache;
 
   @override
   State<_MainShell> createState() => _MainShellState();
 }
 
 class _MainShellState extends State<_MainShell> {
+  final BrowserBackHandle _browserBackHandle = BrowserBackHandle();
   int _tabIndex = 0;
+  bool _exitInFlight = false;
+
+  @override
+  void dispose() {
+    _browserBackHandle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleRootBack() async {
+    if (_exitInFlight) return;
+    if (_tabIndex == 1 && await _browserBackHandle.tryHandleBack()) {
+      return;
+    }
+    if (!widget.controller.confirmExitCleanup) {
+      await widget.onExitApp();
+      return;
+    }
+    final historyCount = widget.controller.browserHistory.length;
+    var cacheBytes = 0;
+    try {
+      cacheBytes = await widget.controller.getBrowserCacheBytes();
+    } catch (_) {}
+    if (!mounted) return;
+    if (historyCount == 0 && cacheBytes == 0) {
+      await widget.onExitApp();
+      return;
+    }
+    _exitInFlight = true;
+    try {
+      final choice = await showExitCleanupDialog(
+        context,
+        historyCount: historyCount,
+        cacheBytes: cacheBytes,
+      );
+      if (!mounted) return;
+      switch (choice.action) {
+        case ExitCleanupAction.cancel:
+          return;
+        case ExitCleanupAction.exitOnly:
+          if (choice.dontAskAgain) {
+            await widget.controller.setConfirmExitCleanup(false);
+          }
+          await widget.onExitApp();
+        case ExitCleanupAction.clearAndExit:
+          if (choice.dontAskAgain) {
+            await widget.controller.setConfirmExitCleanup(false);
+          }
+          try {
+            await widget.onClearBrowserCache();
+          } catch (_) {}
+          await widget.controller.clearBrowserHistory();
+          widget.controller.markBrowserCacheCleared();
+          await widget.onExitApp();
+      }
+    } finally {
+      _exitInFlight = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -90,59 +171,82 @@ class _MainShellState extends State<_MainShell> {
     // 被反复 resize，表现为"抖动"。viewPadding 在系统栏隐藏时仍保留真实遮挡
     // 高度，布局稳定；正常显示时它与 padding 相等，视觉无差别。
     final stablePadding = MediaQuery.viewPaddingOf(context);
-    return Scaffold(
-      backgroundColor: colors.bgCanvas,
-      body: Padding(
-        padding: EdgeInsets.only(top: stablePadding.top),
-        child: IndexedStack(
-          index: _tabIndex,
-          children: [
-            DownloadsPage(controller: widget.controller),
-            BrowserPage(
-              controller: widget.controller,
-              isActive: _tabIndex == 1,
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        widget.controller,
+        widget.controller.browserHistory,
+        _browserBackHandle.canConsumeBack,
+      ]),
+      builder: (context, _) {
+        final browserNeedsBack =
+            _tabIndex == 1 && _browserBackHandle.canConsumeBack.value;
+        final exitNeedsCheck = widget.controller.confirmExitCleanup &&
+            widget.controller.hasBrowserCleanupData;
+        return PopScope(
+          canPop: !(browserNeedsBack || exitNeedsCheck),
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) unawaited(_handleRootBack());
+          },
+          child: Scaffold(
+            backgroundColor: colors.bgCanvas,
+            body: Padding(
+              padding: EdgeInsets.only(top: stablePadding.top),
+              child: IndexedStack(
+                index: _tabIndex,
+                children: [
+                  DownloadsPage(controller: widget.controller),
+                  BrowserPage(
+                    controller: widget.controller,
+                    isActive: _tabIndex == 1,
+                    backHandle: _browserBackHandle,
+                  ),
+                  SettingsPage(
+                    controller: widget.controller,
+                    isActive: _tabIndex == 2,
+                  ),
+                ],
+              ),
             ),
-            SettingsPage(controller: widget.controller),
-          ],
-        ),
-      ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: colors.bgSurface,
-          border: Border(top: BorderSide(color: colors.borderHairline)),
-        ),
-        child: Padding(
-          padding: EdgeInsets.only(bottom: stablePadding.bottom),
-          child: SizedBox(
-            height: 60,
-            child: Row(
-              children: [
-                _NavTab(
-                  label: '下载',
-                  icon: AppIconKind.download,
-                  selected: _tabIndex == 0,
-                  onTap: () => setState(() => _tabIndex = 0),
+            bottomNavigationBar: Container(
+              decoration: BoxDecoration(
+                color: colors.bgSurface,
+                border: Border(top: BorderSide(color: colors.borderHairline)),
+              ),
+              child: Padding(
+                padding: EdgeInsets.only(bottom: stablePadding.bottom),
+                child: SizedBox(
+                  height: 60,
+                  child: Row(
+                    children: [
+                      _NavTab(
+                        label: '下载',
+                        icon: AppIconKind.download,
+                        selected: _tabIndex == 0,
+                        onTap: () => setState(() => _tabIndex = 0),
+                      ),
+                      _NavTab(
+                        label: '嗅探',
+                        icon: AppIconKind.globe,
+                        selected: _tabIndex == 1,
+                        onTap: () => setState(() => _tabIndex = 1),
+                      ),
+                      _NavTab(
+                        label: '设置',
+                        icon: AppIconKind.settings,
+                        selected: _tabIndex == 2,
+                        onTap: () {
+                          setState(() => _tabIndex = 2);
+                          widget.controller.refreshSystemStatus();
+                        },
+                      ),
+                    ],
+                  ),
                 ),
-                _NavTab(
-                  label: '嗅探',
-                  icon: AppIconKind.globe,
-                  selected: _tabIndex == 1,
-                  onTap: () => setState(() => _tabIndex = 1),
-                ),
-                _NavTab(
-                  label: '设置',
-                  icon: AppIconKind.settings,
-                  selected: _tabIndex == 2,
-                  onTap: () {
-                    setState(() => _tabIndex = 2);
-                    widget.controller.refreshSystemStatus();
-                  },
-                ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

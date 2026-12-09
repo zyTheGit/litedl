@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
+import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/features/browser/browser_constants.dart';
 import 'package:litedl/features/browser/cross_domain_block_sheet.dart';
 import 'package:litedl/features/browser/cross_domain_dialog.dart';
@@ -25,6 +26,7 @@ class BrowserNavigationGate {
     required this.context,
     required this.onLog,
     this.onBlockDomain,
+    this.blacklistProvider,
   });
 
   final CrossDomainGuard guard;
@@ -37,6 +39,12 @@ class BrowserNavigationGate {
 
   /// 弹窗一键加黑：把用户确认后的关键字写进嗅探黑名单。
   final Future<void> Function(String keyword)? onBlockDomain;
+
+  /// 实时读取嗅探黑名单规则；命中域名或同类主域的跨站跳转直接静默拦截。
+  final List<FilterRule> Function()? blacklistProvider;
+
+  List<FilterRule> _blacklist() =>
+      blacklistProvider?.call() ?? const <FilterRule>[];
 
   Future<void> _tail = Future<void>.value();
   String? _lastAllowedUrl;
@@ -100,9 +108,10 @@ class BrowserNavigationGate {
     InAppWebViewController web,
   ) async {
     guard.enabled = confirmEnabled();
-    final needsPrompt = guard.check(url) == CrossSiteVerdict.ask;
-    if (needsPrompt) {
-      // 等待用户确认前先暂停第三方加载，避免继续加载或冲掉原页。
+    final verdict = guard.check(url, blacklist: _blacklist());
+    final needsStop = verdict != CrossSiteVerdict.allow;
+    if (needsStop) {
+      // 等待用户确认或拦截回退前先暂停第三方加载，避免继续加载或冲掉原页。
       await web.stopLoading();
     }
     final uri = Uri.tryParse(url);
@@ -122,7 +131,7 @@ class BrowserNavigationGate {
     }
     guard.enter(url);
     _rememberAllowed(url);
-    if (needsPrompt) {
+    if (verdict == CrossSiteVerdict.ask) {
       await web.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
     }
     return true;
@@ -141,16 +150,23 @@ class BrowserNavigationGate {
     return result;
   }
 
-  /// 需要确认时弹框；返回 `true` 表示用户拒绝，应阻止本次导航。
+  /// 需要确认时弹框；返回 `true` 表示已拦截（黑名单命中或用户拒绝），应阻止本次导航。
   Future<bool> _blockedByUser(String target, String targetHost) async {
     guard.enabled = confirmEnabled();
-    if (guard.check(target) != CrossSiteVerdict.ask) return false;
+    final verdict = guard.check(target, blacklist: _blacklist());
+    if (verdict == CrossSiteVerdict.allow) return false;
+    if (verdict == CrossSiteVerdict.block) {
+      onLog('黑名单自动拦截 ${SniffCaptureBridge.shortenUrl(target)}');
+      return true;
+    }
     final ctx = context();
     if (!ctx.mounted) {
       onLog('页面已销毁，跳过跳转确认');
       return true;
     }
     final promptHost = targetHost.isEmpty ? target : targetHost;
+    final defaultKeyword =
+        CrossDomainGuard.siteKeyOfHost(targetHost) ?? promptHost;
     final result = await showCrossDomainPrompt(
       ctx,
       fromHost: guard.currentSite,
@@ -164,7 +180,8 @@ class BrowserNavigationGate {
     }
     if (result == CrossDomainPromptResult.blockDomain) {
       if (!ctx.mounted) return true;
-      final keyword = await showBlockDomainSheet(ctx, defaultKeyword: promptHost);
+      final keyword =
+          await showBlockDomainSheet(ctx, defaultKeyword: defaultKeyword);
       if (keyword != null) {
         await onBlockDomain?.call(keyword);
         onLog('已加入黑名单 $keyword');
