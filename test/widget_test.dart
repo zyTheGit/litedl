@@ -19,10 +19,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('下载'), findsWidgets);
+    final batchRect = tester.getRect(find.byKey(const Key('openBatchImportBtn')));
+    final newRect = tester.getRect(find.byKey(const Key('openNewTaskBtn')));
+    expect(batchRect.height, newRect.height);
+    expect(batchRect.top, newRect.top);
+    expect(
+      tester.widget<FilledButton>(find.byKey(const Key('openBatchImportBtn'))),
+      isA<FilledButton>(),
+    );
+    expect(
+      tester.widget<FilledButton>(find.byKey(const Key('openNewTaskBtn'))),
+      isA<FilledButton>(),
+    );
+
     await tester.tap(find.text('嗅探'));
     await tester.pumpAndSettle();
-    // M3 起嗅探页为内置浏览器：顶栏含计数入口
-    expect(find.text('嗅探结果 (0)'), findsOneWidget);
+    // 嗅探页为单行顶栏 + 更多操作按钮，0 结果时不显示悬浮嗅探胶囊
+    expect(find.byKey(const Key('browserMoreMenuBtn')), findsOneWidget);
+    expect(find.byKey(const Key('sniffFloatingPill')), findsNothing);
 
     await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();

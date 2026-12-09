@@ -32,6 +32,7 @@ class BrowserHistoryLog extends ChangeNotifier {
   List<BrowserHistoryEntry> get entries => List.unmodifiable(_entries);
   int get length => _entries.length;
   bool get isEmpty => _entries.isEmpty;
+  bool get isNotEmpty => _entries.isNotEmpty;
 
   /// 记录一次访问。返回 `true` 表示需要落盘（顺序或内容有变）。
   bool record(String url, {String title = '', int? visitedAt}) {

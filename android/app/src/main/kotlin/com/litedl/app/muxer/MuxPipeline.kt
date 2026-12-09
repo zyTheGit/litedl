@@ -213,7 +213,7 @@ object MuxPipeline {
         private val deferral = MuxSampleDeferral()
 
         private class Mp4Track(val muxerIndex: Int, val isVideo: Boolean) {
-            var lastTimeUs = Long.MIN_VALUE
+            var lastTimeUs = Long.MIN_VALUE; var sampleCount = 0
         }
 
         override fun onTrackDeclared() = deferral.expectTrack()
@@ -265,12 +265,11 @@ object MuxPipeline {
         }
 
         private fun writeSample(trackId: Int, data: ByteArray, timeUs: Long, keyframe: Boolean) {
-            if (!started) {
-                muxer.start()
-                started = true
-            }
+            if (data.isEmpty()) return
+            if (!started) { muxer.start(); started = true }
             val track = tracks[trackId]
-            val pts = if (timeUs > track.lastTimeUs) timeUs else track.lastTimeUs
+            val clamped = if (timeUs < 0L) 0L else timeUs
+            val pts = if (clamped > track.lastTimeUs) clamped else track.lastTimeUs
             track.lastTimeUs = pts
             val info = MediaCodec.BufferInfo().apply {
                 size = data.size
@@ -278,15 +277,13 @@ object MuxPipeline {
                 flags = if (keyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
             }
             muxer.writeSampleData(track.muxerIndex, java.nio.ByteBuffer.wrap(data), info)
+            track.sampleCount++
         }
 
         override fun finish() {
-            deferral.releaseAll().forEach { (trackId, data, timeUs, keyframe) ->
-                writeSample(trackId, data, timeUs, keyframe)
-            }
-            if (!started) {
-                throw IllegalStateException("未读取到任何音视频样本，无法封装 MP4")
-            }
+            deferral.releaseAll().forEach { (trackId, data, timeUs, keyframe) -> writeSample(trackId, data, timeUs, keyframe) }
+            if (!started) throw IllegalStateException("未读取到任何音视频样本，无法封装 MP4")
+            if (tracks.any { it.sampleCount == 0 }) throw IllegalStateException("存在无样本轨道，无法封装 MP4")
             muxer.stop()
         }
     }
@@ -391,14 +388,12 @@ object MuxPipeline {
         mf.setByteBuffer("csd-0", java.nio.ByteBuffer.wrap(csd.csd0))
         csd.csd1?.let { mf.setByteBuffer("csd-1", java.nio.ByteBuffer.wrap(it)) }
         if (isVideo) {
-            mf.setInteger(MediaFormat.KEY_WIDTH, format.width)
-            mf.setInteger(MediaFormat.KEY_HEIGHT, format.height)
-            if (format.rotationDegrees != 0) {
-                mf.setInteger(MediaFormat.KEY_ROTATION, format.rotationDegrees)
-            }
+            if (format.width > 0) mf.setInteger(MediaFormat.KEY_WIDTH, format.width)
+            if (format.height > 0) mf.setInteger(MediaFormat.KEY_HEIGHT, format.height)
+            if (format.rotationDegrees != 0) mf.setInteger(MediaFormat.KEY_ROTATION, format.rotationDegrees)
         } else {
-            mf.setInteger(MediaFormat.KEY_CHANNEL_COUNT, format.channelCount)
-            mf.setInteger(MediaFormat.KEY_SAMPLE_RATE, format.sampleRate)
+            if (format.channelCount > 0) mf.setInteger(MediaFormat.KEY_CHANNEL_COUNT, format.channelCount)
+            if (format.sampleRate > 0) mf.setInteger(MediaFormat.KEY_SAMPLE_RATE, format.sampleRate)
             if (format.maxInputSize != Format.NO_VALUE && format.maxInputSize > 0) {
                 mf.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, format.maxInputSize)
             }

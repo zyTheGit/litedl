@@ -98,6 +98,8 @@ object DualTrackMuxPipeline {
         var videoTrackIdx = -1
         var audioTrackIdx = -1
         var started = false
+        var videoSamples = 0
+        var audioSamples = 0
         try {
             streamInterleaved(
                 video = video,
@@ -117,13 +119,20 @@ object DualTrackMuxPipeline {
                         sample.data,
                         fromLengthPrefixed = video.kind != TrackStreamKind.TS
                     )
-                    writeMp4Sample(muxer, videoTrackIdx, normalized, ptsUs, sample.keyframe)
+                    if (writeMp4Sample(muxer, videoTrackIdx, normalized, ptsUs, sample.keyframe)) {
+                        videoSamples++
+                    }
                 },
                 onAudioSample = { sample, ptsUs ->
-                    writeMp4Sample(muxer, audioTrackIdx, sample.data, ptsUs, sample.keyframe)
+                    if (writeMp4Sample(muxer, audioTrackIdx, sample.data, ptsUs, sample.keyframe)) {
+                        audioSamples++
+                    }
                 }
             )
             if (!started) throw IllegalStateException("未读取到任何音视频样本，无法封装 MP4")
+            if (videoSamples == 0 || audioSamples == 0) {
+                throw IllegalStateException("双轨样本不完整（视频 $videoSamples 帧 / 音频 $audioSamples 帧），无法封装 MP4")
+            }
             muxer.stop()
         } finally {
             muxer.release()
@@ -178,13 +187,15 @@ object DualTrackMuxPipeline {
         data: ByteArray,
         ptsUs: Long,
         keyframe: Boolean
-    ) {
+    ): Boolean {
+        if (data.isEmpty()) return false
         val info = MediaCodec.BufferInfo().apply {
             size = data.size
-            presentationTimeUs = ptsUs
+            presentationTimeUs = if (ptsUs < 0L) 0L else ptsUs
             flags = if (keyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
         }
         muxer.writeSampleData(trackIdx, ByteBuffer.wrap(data), info)
+        return true
     }
 
     private fun streamInterleaved(

@@ -142,4 +142,16 @@ class MuxCodecAndChainTest {
         assertEquals(C.RESULT_END_OF_INPUT, reader.read(ByteArray(2), 0, 2))
         reader.close()
     }
+
+    @Test
+    fun `buildMp4Csd falls back to AAC ASC when initData is empty`() {
+        val csd = MuxCodecConfig.buildMp4Csd(
+            mimeType = MuxCodecConfig.MIME_AAC,
+            initData = emptyList(),
+            sampleRate = 48000,
+            channelCount = 2
+        )
+        assertEquals(2, csd.csd0.size)
+        assertNull(csd.csd1)
+    }
 }

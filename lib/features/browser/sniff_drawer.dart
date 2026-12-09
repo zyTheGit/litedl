@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:litedl/features/browser/preview_modal.dart';
+import 'package:litedl/features/browser/sniff_batch_sheet.dart';
 import 'package:litedl/features/browser/sniff_controller.dart';
 import 'package:litedl/features/browser/sniff_item_row.dart';
 import 'package:litedl/features/browser/sniff_rule_dialog.dart';
@@ -64,7 +65,25 @@ class _SniffDrawerPanelState extends State<SniffDrawerPanel> {
               _HeaderRow(
                 count: visible.length,
                 canClear: visible.isNotEmpty,
+                canBatch: visible.length >= 2,
                 onClear: widget.sniff.clearAll,
+                onBatch: () => showSniffBatchImportSheet(
+                  context,
+                  items: visible,
+                  defaultFormat: widget.downloads.config.defaultFormat,
+                  onConfirm: (selected, fmt) async {
+                    final n = await widget.downloads.importBatchUrls(
+                      selected.map((e) => e.url).toList(),
+                      fmt,
+                      headers: selected.first.headers,
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('已批量加入 $n 个下载任务')),
+                      );
+                    }
+                  },
+                ),
               ),
               _SearchField(
                 controller: _searchController,
@@ -168,12 +187,16 @@ class _HeaderRow extends StatelessWidget {
   const _HeaderRow({
     required this.count,
     required this.canClear,
+    this.canBatch = false,
     required this.onClear,
+    this.onBatch,
   });
 
   final int count;
   final bool canClear;
+  final bool canBatch;
   final VoidCallback onClear;
+  final VoidCallback? onBatch;
 
   @override
   Widget build(BuildContext context) {
@@ -192,6 +215,18 @@ class _HeaderRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
+          if (canBatch && onBatch != null)
+            SizedBox(
+              height: 44,
+              child: TextButton(
+                onPressed: onBatch,
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.accent,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                child: const Text('批量', maxLines: 1, softWrap: false),
+              ),
+            ),
           SizedBox(
             height: 44,
             child: TextButton(

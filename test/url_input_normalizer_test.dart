@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:litedl/core/models/search_engine.dart';
 import 'package:litedl/features/browser/url_input_normalizer.dart';
 
 void main() {
@@ -8,14 +9,41 @@ void main() {
       expect(UrlInputNormalizer.normalize('   ', desktopUa: true), isNull);
     });
 
-    test('关键词走搜索引擎，手机版用移动搜索站', () {
+    test('默认使用 Google 搜索引擎，支持切换 DuckDuckGo/Startpage/Bing 与自定义模板', () {
       expect(
         UrlInputNormalizer.normalize('电影', desktopUa: true),
-        '${UrlInputNormalizer.desktopSearchPrefix}${Uri.encodeComponent('电影')}',
+        '${SearchEngineConfig.googlePrefix}${Uri.encodeComponent('电影')}',
       );
       expect(
         UrlInputNormalizer.normalize('电影', desktopUa: false),
-        '${UrlInputNormalizer.mobileSearchPrefix}${Uri.encodeComponent('电影')}',
+        '${SearchEngineConfig.googlePrefix}${Uri.encodeComponent('电影')}',
+      );
+
+      const ddg = SearchEngineConfig(mode: SearchEngineMode.duckduckgo);
+      expect(
+        UrlInputNormalizer.normalize('电影', desktopUa: true, searchEngine: ddg),
+        '${SearchEngineConfig.duckDuckGoPrefix}${Uri.encodeComponent('电影')}',
+      );
+
+      const sp = SearchEngineConfig(mode: SearchEngineMode.startpage);
+      expect(
+        UrlInputNormalizer.normalize('电影', desktopUa: false, searchEngine: sp),
+        '${SearchEngineConfig.startpagePrefix}${Uri.encodeComponent('电影')}',
+      );
+
+      const bing = SearchEngineConfig(mode: SearchEngineMode.bing);
+      expect(
+        UrlInputNormalizer.normalize('电影', desktopUa: true, searchEngine: bing),
+        '${SearchEngineConfig.bingPrefix}${Uri.encodeComponent('电影')}',
+      );
+
+      const customTpl = SearchEngineConfig(
+        mode: SearchEngineMode.custom,
+        customTemplate: 'https://search.example.com/?q={query}&ia=web',
+      );
+      expect(
+        UrlInputNormalizer.normalize('flutter', desktopUa: false, searchEngine: customTpl),
+        'https://search.example.com/?q=flutter&ia=web',
       );
     });
 
@@ -32,20 +60,20 @@ void main() {
     });
 
     test('无法识别为主机名的输入回退搜索', () {
-      // 含空格 → 搜索词
+      // 含空格 → 搜索词（默认 Google）
       expect(
         UrlInputNormalizer.normalize('hello world', desktopUa: true),
-        startsWith(UrlInputNormalizer.desktopSearchPrefix),
+        startsWith(SearchEngineConfig.googlePrefix),
       );
       // 非法协议 → 搜索词
       expect(
         UrlInputNormalizer.normalize('ftp://a.com', desktopUa: true),
-        startsWith(UrlInputNormalizer.desktopSearchPrefix),
+        startsWith(SearchEngineConfig.googlePrefix),
       );
       // 缺少顶级域 → 搜索词
       expect(
         UrlInputNormalizer.normalize('localhost', desktopUa: true),
-        startsWith(UrlInputNormalizer.desktopSearchPrefix),
+        startsWith(SearchEngineConfig.googlePrefix),
       );
     });
   });

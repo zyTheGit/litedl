@@ -15,6 +15,9 @@ class TaskRow extends StatelessWidget {
     required this.onMoreAction,
     required this.onShowFailureDetail,
     this.outputMissing = false,
+    this.selectionMode = false,
+    this.selected = false,
+    this.onToggleSelect,
   });
 
   final DownloadTask task;
@@ -26,6 +29,9 @@ class TaskRow extends StatelessWidget {
 
   /// 已完成但输出文件已被外部删除/移动；标记丢失并允许重新下载。
   final bool outputMissing;
+  final bool selectionMode;
+  final bool selected;
+  final VoidCallback? onToggleSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -65,15 +71,25 @@ class TaskRow extends StatelessWidget {
             ? '${task.completedUnits} / ${task.totalUnits} 分片'
             : '');
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              if (showDragHandle)
-                ReorderableDragStartListener(
+    return InkWell(
+      onTap: selectionMode ? onToggleSelect : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (selectionMode)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Checkbox(
+                      value: selected,
+                      onChanged: (_) => onToggleSelect?.call(),
+                    ),
+                  )
+                else if (showDragHandle)
+                  ReorderableDragStartListener(
                   index: index,
                   child: Container(
                     width: 32,
@@ -195,6 +211,7 @@ class TaskRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

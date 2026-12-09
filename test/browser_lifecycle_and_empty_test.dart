@@ -139,7 +139,9 @@ void main() {
     expect(find.byType(BrowserEmptyState), findsNothing);
     expect(find.byType(WebViewUnavailable), findsOneWidget);
 
-    await tester.tap(find.byTooltip('关闭页面'));
+    await tester.tap(find.byKey(const Key('browserMoreMenuBtn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('关闭页面'));
     await tester.pumpAndSettle();
 
     expect(find.byType(BrowserEmptyState), findsOneWidget);

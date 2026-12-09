@@ -28,6 +28,7 @@ enum AppIconKind {
   lock,
   unlock,
   brightness,
+  bookmark,
 }
 
 class AppIcon extends StatelessWidget {
@@ -353,6 +354,15 @@ class _AppIconPainter extends CustomPainter {
             stroke,
           );
         }
+      case AppIconKind.bookmark:
+        final bm = Path()
+          ..moveTo(6.5 * s, 4.5 * s)
+          ..lineTo(17.5 * s, 4.5 * s)
+          ..lineTo(17.5 * s, 20.0 * s)
+          ..lineTo(12.0 * s, 15.8 * s)
+          ..lineTo(6.5 * s, 20.0 * s)
+          ..close();
+        canvas.drawPath(bm, stroke);
     }
   }
 

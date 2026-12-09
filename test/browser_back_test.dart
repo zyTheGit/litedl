@@ -58,7 +58,7 @@ void main() {
     return controller;
   }
 
-  testWidgets('嗅探 Tab 无历史时 PopScope 不拦截退出，后退按钮置灰', (tester) async {
+  testWidgets('嗅探 Tab 无历史时 PopScope 不拦截退出，后退和前进按钮均置灰', (tester) async {
     final controller = await bootController();
     await tester.pumpWidget(LiteDlApp(controller: controller));
     await tester.pumpAndSettle();
@@ -77,7 +77,90 @@ void main() {
         skipOffstage: false,
       ),
     );
+    final forwardButton = tester.widget<IconButton>(
+      find.byWidgetPredicate(
+        (w) => w is IconButton && w.tooltip == '前进',
+        skipOffstage: false,
+      ),
+    );
     expect(backButton.onPressed, isNull);
+    expect(forwardButton.onPressed, isNull);
+  });
+
+  testWidgets('BrowserTopBar 前进与后退按 canGoBack/canGoForward 切换可用态',
+      (tester) async {
+    final controller = await bootController();
+    final sniff = SniffController(
+      gateway: controller.gateway,
+      downloads: controller,
+    );
+    final url = TextEditingController();
+    final focus = FocusNode();
+    addTearDown(() {
+      sniff.dispose();
+      url.dispose();
+      focus.dispose();
+    });
+
+    Widget bar({required bool canBack, required bool canForward}) => MaterialApp(
+          theme: buildAppTheme(Brightness.light),
+          home: Scaffold(
+            body: BrowserTopBar(
+              urlController: url,
+              urlFocusNode: focus,
+              desktopUaEnabled: false,
+              canGoBack: canBack,
+              canGoForward: canForward,
+              sniff: sniff,
+              onSubmitted: (_) {},
+              onClearUrl: () {},
+              onClosePage: () {},
+              onToggleUa: () {},
+              onBack: () {},
+              onForward: () {},
+              onReload: () {},
+              onOpenDebug: () {},
+              onOpenHistory: () {},
+              onOpenDrawer: () {},
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(bar(canBack: true, canForward: false));
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate((w) => w is IconButton && w.tooltip == '后退'),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate((w) => w is IconButton && w.tooltip == '前进'),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    await tester.pumpWidget(bar(canBack: false, canForward: true));
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate((w) => w is IconButton && w.tooltip == '后退'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate((w) => w is IconButton && w.tooltip == '前进'),
+          )
+          .onPressed,
+      isNotNull,
+    );
   });
 
   testWidgets('切到其它 Tab 后嗅探页不会继续吞掉系统返回', (tester) async {
@@ -105,13 +188,14 @@ void main() {
     await tester.tap(find.text('嗅探'));
     await tester.pumpAndSettle();
 
-    final closeButton = tester.widget<IconButton>(
-      find.byWidgetPredicate(
-        (w) => w is IconButton && w.tooltip == '关闭页面',
-        skipOffstage: false,
-      ),
+    await tester.tap(find.byKey(const Key('browserMoreMenuBtn')));
+    await tester.pumpAndSettle();
+    final closeButton = tester.widget<OutlinedButton>(
+      find.byKey(const Key('browserSheetClosePageBtn')),
     );
     expect(closeButton.onPressed, isNull);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     // 启动时地址栏不显示 "about:blank"，用 hint 提示输入。
     expect(find.text('about:blank', skipOffstage: false), findsNothing);
   });
@@ -153,21 +237,26 @@ void main() {
           ),
         );
 
-    IconButton closeButton() => tester.widget<IconButton>(
-          find.byWidgetPredicate(
-            (w) => w is IconButton && w.tooltip == '关闭页面',
-            skipOffstage: false,
-          ),
-        );
+    Future<bool> isCloseEnabled() async {
+      await tester.tap(find.byKey(const Key('browserMoreMenuBtn')));
+      await tester.pumpAndSettle();
+      final btn = tester.widget<OutlinedButton>(
+        find.byKey(const Key('browserSheetClosePageBtn')),
+      );
+      final enabled = btn.onPressed != null;
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      return enabled;
+    }
 
     // 已加载过页面，但用户清空了地址准备重输：关闭仍必须可点。
     await tester.pumpWidget(bar(canClosePage: true));
     expect(url.text, isEmpty);
-    expect(closeButton().onPressed, isNotNull);
+    expect(await isCloseEnabled(), isTrue);
 
     // 未加载任何页面：置灰。
     await tester.pumpWidget(bar(canClosePage: false));
-    expect(closeButton().onPressed, isNull);
+    expect(await isCloseEnabled(), isFalse);
   });
 
   testWidgets('地址栏仅首次获焦全选，获焦后单击可精准定位光标', (tester) async {

@@ -8,9 +8,12 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 ///   2.5 倍；双击一旦触发缩放，横向与纵向可滚范围同时成立，系统就把两条滚动条画出来。
 ///   隐藏滚动条是直接消除这层视觉噪音的做法；`INSIDE_INSET` 还会额外撑大 padding 挤压页面。
 /// - `overScrollMode: never`：去掉滚动到尽头时的边缘拉伸/光晕。
-/// - 关闭屏幕缩放控件（`displayZoomControls` / `builtInZoomControls`），保留 `supportZoom`
-///   让双指与双击缩放仍可用——这是移动浏览器（含 Chrome）的默认习惯，不是要砍掉的功能。
-InAppWebViewSettings buildBrowserSettings({required bool isDark}) {
+/// - 开启 `supportZoom` 与 `builtInZoomControls` 并隐藏 `displayZoomControls`，在桌面版
+///   等宽视口下支持双指捏合放大缩小，同时避免屏幕上出现旧式 +/- 浮动缩放按钮。
+InAppWebViewSettings buildBrowserSettings({
+  required bool isDark,
+  bool desktopMode = false,
+}) {
   final settings = InAppWebViewSettings(
     javaScriptEnabled: true,
     javaScriptCanOpenWindowsAutomatically: false,
@@ -27,8 +30,9 @@ InAppWebViewSettings buildBrowserSettings({required bool isDark}) {
     geolocationEnabled: false,
     safeBrowsingEnabled: true,
     supportZoom: true,
-    builtInZoomControls: false,
+    builtInZoomControls: true,
     displayZoomControls: false,
+    useWideViewPort: true,
     verticalScrollBarEnabled: false,
     horizontalScrollBarEnabled: false,
     scrollBarStyle: ScrollBarStyle.SCROLLBARS_OUTSIDE_OVERLAY,
@@ -37,8 +41,27 @@ InAppWebViewSettings buildBrowserSettings({required bool isDark}) {
     // 触发 FlutterImageView 叠层与 Android 视图同步，消除滑入/淡出动画掉帧。
     useHybridComposition: false,
   );
+  applyBrowserViewportMode(settings, desktop: desktopMode);
   applyBrowserDarkSettings(settings, isDark);
   return settings;
+}
+
+/// 同步桌面版/手机版视口与双指缩放能力。
+///
+/// Android `WebSettings` 需要 `builtInZoomControls: true` 才会响应双指捏合缩放手势；
+/// 桌面模式同时开启 `loadWithOverviewMode` 与 `DESKTOP` 视口偏好，方便整页缩放预览。
+void applyBrowserViewportMode(
+  InAppWebViewSettings settings, {
+  required bool desktop,
+}) {
+  settings.supportZoom = true;
+  settings.builtInZoomControls = true;
+  settings.displayZoomControls = false;
+  settings.useWideViewPort = true;
+  settings.loadWithOverviewMode = desktop;
+  settings.preferredContentMode = desktop
+      ? UserPreferredContentMode.DESKTOP
+      : UserPreferredContentMode.MOBILE;
 }
 
 /// 网页跟随 App 亮/暗主题：开启算法暗化 + 同步 WebView 底色（避免加载白闪）。

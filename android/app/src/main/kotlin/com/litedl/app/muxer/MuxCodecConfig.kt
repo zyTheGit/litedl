@@ -31,7 +31,7 @@ object MuxCodecConfig {
         sampleRate: Int = 0,
         channelCount: Int = 0
     ): Mp4Csd {
-        if (initData.isEmpty()) {
+        if (initData.isEmpty() && mimeType != MIME_AAC) {
             throw IllegalStateException("缺少解码器参数（csd-0），无法封装 MP4")
         }
         return when (mimeType) {
@@ -66,7 +66,7 @@ object MuxCodecConfig {
         sampleRate: Int = 0,
         channelCount: Int = 0
     ): ByteArray {
-        if (initData.isEmpty()) {
+        if (initData.isEmpty() && mimeType != MIME_AAC) {
             throw IllegalStateException("缺少解码器参数（CodecPrivate），无法封装 MKV")
         }
         return when (mimeType) {

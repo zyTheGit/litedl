@@ -369,10 +369,15 @@ class DownloadEngine private constructor(private val appContext: Context) {
 
     fun renameTask(id: String, newName: String) {
         val cleaned = newName.trim()
-        if (cleaned.isNotEmpty()) {
-            db.renameTask(id, cleaned)
-            emitSnapshotNow()
+        if (cleaned.isEmpty()) return
+        val task = db.getTask(id)
+        val newOutputPath = if (task?.status == TaskStatus.COMPLETED && !task.outputPath.isNullOrBlank()) {
+            PhysicalFileRenamer.renameOutput(appContext, task.outputPath, cleaned)
+        } else {
+            null
         }
+        db.renameTask(id, cleaned, newOutputPath)
+        emitSnapshotNow()
     }
 
     suspend fun switchQuality(
@@ -607,9 +612,10 @@ class DownloadEngine private constructor(private val appContext: Context) {
                                             downloadedCounter.addAndGet(delta)
                                         },
                                         onOffsetCheckpoint = { offset ->
-                                            db.updateUnitOffset(taskId, unit.unitIndex, offset)
-                                            db.updateTaskProgress(
-                                                id = taskId,
+                                            db.checkpointUnitAndTask(
+                                                taskId = taskId,
+                                                unitIndex = unit.unitIndex,
+                                                offset = offset,
                                                 downloadedBytes = downloadedCounter.get(),
                                                 totalBytes = task.totalBytes,
                                                 completedUnits = completedUnitCounter.get(),
@@ -627,9 +633,10 @@ class DownloadEngine private constructor(private val appContext: Context) {
                                             downloadedCounter.addAndGet(delta)
                                         },
                                         onOffsetCheckpoint = { offset ->
-                                            db.updateUnitOffset(taskId, unit.unitIndex, offset)
-                                            db.updateTaskProgress(
-                                                id = taskId,
+                                            db.checkpointUnitAndTask(
+                                                taskId = taskId,
+                                                unitIndex = unit.unitIndex,
+                                                offset = offset,
                                                 downloadedBytes = downloadedCounter.get(),
                                                 totalBytes = task.totalBytes,
                                                 completedUnits = completedUnitCounter.get(),

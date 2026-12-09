@@ -504,14 +504,30 @@
     }
 
     /* Browser Sniffer Screen */
+    #pageBrowser {
+      position: relative;
+      overflow: hidden;
+    }
+
     .browser-bar {
       display: flex;
       align-items: center;
-      gap: 4px;
-      padding: 8px 8px;
+      gap: 2px;
+      padding: 8px 6px;
       background-color: var(--bg-surface);
       border-bottom: 1px solid var(--border-hairline);
       flex-shrink: 0;
+    }
+
+    .browser-bar .icon-btn {
+      width: 36px;
+      height: 44px;
+    }
+
+    .browser-bar .icon-btn:disabled {
+      opacity: 0.34;
+      cursor: default;
+      pointer-events: none;
     }
 
     .url-input-wrap {
@@ -519,14 +535,16 @@
       min-width: 0;
       display: flex;
       align-items: center;
+      gap: 4px;
       background-color: var(--bg-secondary);
       border-radius: 10px;
-      padding: 0 10px;
+      padding: 0 4px 0 12px;
       height: 44px;
     }
 
     .url-input {
-      width: 100%;
+      flex: 1;
+      min-width: 0;
       border: none;
       background: transparent;
       outline: none;
@@ -534,45 +552,258 @@
       color: var(--text-primary);
     }
 
-    .browser-subbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 8px 16px;
-      background-color: var(--bg-surface);
-      border-bottom: 1px solid var(--border-hairline);
-      flex-shrink: 0;
-    }
-
-    .ua-toggle-btn {
-      min-height: 44px;
-      padding: 0 12px;
+    .url-inline-btn {
+      width: 36px;
+      height: 36px;
       border-radius: 8px;
-      background-color: var(--bg-secondary);
-      font-size: var(--fs-meta);
-      font-weight: 500;
-      color: var(--text-primary);
+      color: var(--text-muted);
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      white-space: nowrap;
+      justify-content: center;
       flex-shrink: 0;
+      transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
     }
 
-    .sniff-trigger-btn {
-      min-height: 44px;
-      padding: 0 14px;
-      border-radius: 8px;
+    .url-inline-btn:hover {
+      background-color: var(--border-hairline);
+      color: var(--text-primary);
+    }
+
+    /* Side-Docked Peek Pill ("桌面挂件" style: peeks 2.6s on sniff, docks into edge ear, expands on hover, 2D snap) */
+    @keyframes sniffPulse {
+      0%, 100% { transform: scale(1); opacity: 0.95; }
+      50% { transform: scale(1.25); opacity: 0.65; }
+    }
+
+    .sniff-fab {
+      position: absolute;
+      right: 0;
+      bottom: 84px;
+      z-index: 12;
+      height: 42px;
+      padding: 0 12px 0 11px;
+      border-radius: 21px 0 0 21px;
       background-color: var(--accent);
       color: var(--on-accent);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-right: none;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
       font-size: var(--fs-meta);
       font-weight: 600;
       display: inline-flex;
       align-items: center;
       gap: 6px;
       white-space: nowrap;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      transition:
+        padding 240ms var(--ease-out),
+        opacity 240ms var(--ease-out),
+        transform 240ms var(--ease-out),
+        border-radius 220ms var(--ease-out),
+        box-shadow 180ms var(--ease-out);
+    }
+
+    .sniff-fab-label {
+      display: inline-block;
+      max-width: 48px;
+      overflow: hidden;
+      opacity: 1;
+      transition: max-width 240ms var(--ease-out), opacity 180ms var(--ease-out), margin 240ms var(--ease-out);
+    }
+
+    .sniff-fab-count {
+      min-width: 14px;
+      text-align: center;
+      line-height: 1;
+    }
+
+    /* Docked "ear" state after timeout / page scroll */
+    .sniff-fab.docked {
+      padding: 0 7px 0 9px;
+      gap: 5px;
+      opacity: 0.78;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
+    }
+
+    .sniff-fab.docked .sniff-fab-label {
+      max-width: 0;
+      opacity: 0;
+      margin: 0;
+    }
+
+    /* Desktop hover peek */
+    .sniff-fab.docked:hover {
+      padding: 0 12px 0 11px;
+      gap: 6px;
+      opacity: 1;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+    }
+
+    .sniff-fab.docked:hover .sniff-fab-label {
+      max-width: 48px;
+      opacity: 1;
+    }
+
+    /* Left-edge snap mirror */
+    .sniff-fab.dock-left {
+      right: auto;
+      left: 0;
+      padding: 0 11px 0 12px;
+      border-radius: 0 21px 21px 0;
+      border-left: none;
+      border-right: 1px solid rgba(255, 255, 255, 0.18);
+      flex-direction: row-reverse;
+    }
+
+    .sniff-fab.dock-left.docked {
+      padding: 0 9px 0 7px;
+    }
+
+    .sniff-fab.dock-left.docked:hover {
+      padding: 0 11px 0 12px;
+    }
+
+    .sniff-fab.dragging {
+      cursor: grabbing;
+      border-radius: 21px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      padding: 0 12px;
+      opacity: 1;
+      transition: box-shadow 120ms var(--ease-out), border-radius 120ms var(--ease-out);
+    }
+
+    .sniff-fab.dragging .sniff-fab-label {
+      max-width: 48px;
+      opacity: 1;
+    }
+
+    .sniff-fab:active {
+      cursor: grabbing;
+    }
+
+    .sniff-fab.hidden {
+      opacity: 0;
+      transform: translateX(100%);
+      pointer-events: none;
+    }
+
+    .sniff-fab.dock-left.hidden {
+      transform: translateX(-100%);
+    }
+
+    .sniff-fab-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--on-accent);
       flex-shrink: 0;
+      animation: sniffPulse 2.2s ease-in-out infinite;
+    }
+
+    /* Unified Bottom Action Sheet (More Menu & Search Engine) */
+    .sheet-handle {
+      width: 36px;
+      height: 4px;
+      border-radius: 99px;
+      background-color: var(--border-hairline);
+      margin: 10px auto 2px;
+      flex-shrink: 0;
+    }
+
+    .more-quick-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .more-quick-btn {
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background-color: var(--bg-secondary);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: var(--fs-meta);
+      font-weight: 500;
+      transition: background-color 140ms var(--ease-out);
+    }
+
+    .more-quick-btn:hover {
+      background-color: var(--bg-canvas);
+    }
+
+    .more-menu-list {
+      border-top: 1px solid var(--border-hairline);
+    }
+
+    .more-menu-row {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--border-hairline);
+      color: var(--text-primary);
+      font-size: var(--fs-body);
+      text-align: left;
+    }
+
+    .more-menu-row:last-child {
+      border-bottom: none;
+    }
+
+    .more-menu-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .more-menu-meta {
+      font-size: var(--fs-meta);
+      color: var(--text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .more-menu-meta.accent {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .engine-chip-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .engine-chip {
+      height: 40px;
+      padding: 0 13px;
+      border-radius: 8px;
+      background-color: var(--bg-secondary);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-primary);
+      font-size: var(--fs-meta);
+      font-weight: 600;
+      white-space: nowrap;
+      transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+    }
+
+    .engine-chip.active {
+      background-color: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
     }
 
     .webview-mock {
@@ -1418,32 +1649,34 @@
             </div>
           </section>
 
-          <!-- TAB 2: Browser Sniffer -->
+          <!-- TAB 2: Browser Sniffer (Single-Row Top Bar + Floating Sniff Pill + Smooth Bottom Sheet) -->
           <section class="tab-page" id="pageBrowser" aria-label="嗅探浏览器页面">
             <div class="browser-bar">
-              <button class="icon-btn" id="browserBackBtn" type="button" aria-label="后退">
+              <button class="icon-btn" id="browserBackBtn" type="button" aria-label="后退" title="后退">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                   <path d="m15 18-6-6 6-6" />
                 </svg>
               </button>
-              <div class="url-input-wrap">
-                <input class="url-input" id="browserUrlInput" type="text" value="https://media.example.org/watch/ep01" aria-label="网页地址" />
-              </div>
-              <button class="icon-btn" id="browserRefreshBtn" type="button" aria-label="刷新页面">
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-                  <path d="M21 3v6h-6" />
+              <button class="icon-btn" id="browserForwardBtn" type="button" aria-label="前进" title="前进">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m9 18 6-6-6-6" />
                 </svg>
               </button>
-            </div>
-            <div class="browser-subbar">
-              <button class="ua-toggle-btn" id="uaToggleBtn" type="button">UA: 手机版</button>
-              <button class="sniff-trigger-btn" id="openSniffDrawerBtn" type="button">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="m20 20-3.5-3.5" />
+              <div class="url-input-wrap">
+                <input class="url-input" id="browserUrlInput" type="text" value="https://media.example.org/watch/ep01" placeholder="输入网址或使用 Google 搜索" aria-label="网页地址" />
+                <button class="url-inline-btn" id="browserRefreshBtn" type="button" aria-label="刷新页面" title="刷新页面">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                    <path d="M21 3v6h-6" />
+                  </svg>
+                </button>
+              </div>
+              <button class="icon-btn" id="browserMoreBtn" type="button" aria-label="更多操作" title="更多操作">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="5" r="1.4" fill="currentColor" />
+                  <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+                  <circle cx="12" cy="19" r="1.4" fill="currentColor" />
                 </svg>
-                <span>嗅探结果 (<span class="tabular" id="sniffCountBadge">4</span>)</span>
               </button>
             </div>
             <div class="webview-mock" id="webviewMockBody">
@@ -1452,11 +1685,11 @@
                   <polygon points="6 4 20 12 6 20 6 4" />
                 </svg>
                 <div style="font-size: 15px; font-weight: 600;" id="mockPageVideoTitle">深海微光 第01集 (HLS 流媒体播放中)</div>
-                <div style="font-size: 13px; opacity: 0.78;" id="mockPageVideoMeta">已自动拦截到 M3U8、MP4 与 MKV 媒体请求并采集 Referer</div>
+                <div style="font-size: 13px; opacity: 0.78;" id="mockPageVideoMeta">抓到视频自动在右侧探头 3 秒，随后缩成半隐小耳朵趴在边缘</div>
               </div>
               <div class="web-page-info">
                 <h2 id="mockArticleHeading">当前网页已就绪</h2>
-                <p>系统原生 WebView 正在运行旁路拦截与响应头检查。点击上方「嗅探结果」可过滤关键字、查看时长与体积，并直接在线预览确认。</p>
+                <p>右侧「小耳朵」平时半隐贴边不挡正文；鼠标移上去自动探头，轻点直达嗅探结果，拖过中线可吸附左侧边缘，清空资源后自动收起。</p>
               </div>
               <div class="bookmark-row">
                 <button class="btn-secondary" id="loadSamplePage1Btn" type="button">切换正片示例页</button>
@@ -1464,6 +1697,12 @@
               </div>
               <button class="btn-primary full" id="openSniffDrawerCta" type="button">查看已嗅探的媒体资源</button>
             </div>
+            <!-- Side-Docked Peek Pill: visible when count > 0, auto-docks after 2.6s, hover/drag/tap -->
+            <button class="sniff-fab" id="openSniffDrawerBtn" type="button" aria-label="查看嗅探结果">
+              <span class="sniff-fab-dot" aria-hidden="true"></span>
+              <span class="sniff-fab-label">嗅探</span>
+              <span class="sniff-fab-count tabular" id="sniffCountBadge">4</span>
+            </button>
           </section>
 
           <!-- TAB 3: Settings -->
@@ -1833,6 +2072,98 @@
               </div>
               <div class="sheet-footer">
                 <button class="btn-primary full" id="confirmTaskSheetBtn" type="button">开始下载</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Overlay: Browser More Bottom Sheet -->
+          <div class="overlay-layer" id="browserMoreOverlay" role="dialog" aria-modal="true" aria-label="浏览器更多操作">
+            <div class="sheet">
+              <div class="sheet-handle" aria-hidden="true"></div>
+              <div class="sheet-body" style="padding-top: 10px;">
+                <div class="more-quick-grid">
+                  <button class="more-quick-btn" id="sheetReloadBtn" type="button">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
+                    <span>刷新</span>
+                  </button>
+                  <button class="more-quick-btn" id="sheetClosePageBtn" type="button">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+                    <span>关闭页面</span>
+                  </button>
+                </div>
+                <div class="more-menu-list">
+                  <button class="more-menu-row" id="sheetSniffBtn" type="button">
+                    <span class="more-menu-left">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                      <span>嗅探结果</span>
+                    </span>
+                    <span class="more-menu-meta accent tabular" id="sheetSniffMeta">4 条</span>
+                  </button>
+                  <button class="more-menu-row" id="uaToggleBtn" type="button">
+                    <span class="more-menu-left">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></svg>
+                      <span>网页模式</span>
+                    </span>
+                    <span class="more-menu-meta" id="sheetUaMeta">手机版</span>
+                  </button>
+                  <button class="more-menu-row" id="sheetEngineBtn" type="button">
+                    <span class="more-menu-left">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
+                      <span>默认搜索引擎</span>
+                    </span>
+                    <span class="more-menu-meta" id="sheetEngineMeta">Google</span>
+                  </button>
+                  <button class="more-menu-row" id="sheetBookmarkBtn" type="button">
+                    <span class="more-menu-left">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.5h11V20L12 15.8 6.5 20Z" /></svg>
+                      <span>书签收藏</span>
+                    </span>
+                    <span class="more-menu-meta">3 个</span>
+                  </button>
+                  <button class="more-menu-row" id="sheetHistoryBtn" type="button">
+                    <span class="more-menu-left">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3.5 2" /></svg>
+                      <span>浏览记录</span>
+                    </span>
+                    <span class="more-menu-meta">12 条</span>
+                  </button>
+                  <button class="more-menu-row" id="sheetDebugBtn" type="button">
+                    <span class="more-menu-left">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8" /></svg>
+                      <span>调试诊断</span>
+                    </span>
+                    <span class="more-menu-meta">查看流水</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Overlay: Compact Bottom Search Engine Picker (Auto-height, Never overlaps Status Bar) -->
+          <div class="overlay-layer" id="searchEngineOverlay" role="dialog" aria-modal="true" aria-labelledby="searchEngineTitle">
+            <div class="sheet" style="height: auto; max-height: 70%;">
+              <div class="sheet-handle" aria-hidden="true"></div>
+              <div class="sheet-header" style="border-bottom: none; padding-bottom: 4px;">
+                <h2 id="searchEngineTitle">默认搜索引擎</h2>
+                <button class="icon-btn" id="closeSearchEngineBtn" type="button" aria-label="关闭">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              <div class="sheet-body" style="padding-top: 4px; gap: 12px;">
+                <div style="font-size: 13px; color: var(--text-muted);">地址栏输入关键词时使用，自定义支持 {query} 占位符</div>
+                <div class="engine-chip-wrap" id="engineChipWrap">
+                  <button class="engine-chip active" data-engine="Google" type="button">Google</button>
+                  <button class="engine-chip" data-engine="DuckDuckGo" type="button">DuckDuckGo</button>
+                  <button class="engine-chip" data-engine="Startpage" type="button">Startpage</button>
+                  <button class="engine-chip" data-engine="Bing" type="button">Bing</button>
+                  <button class="engine-chip" data-engine="自定义" type="button">自定义</button>
+                </div>
+                <div class="rule-add-row" id="customEngineRow" style="display: none;">
+                  <input class="field-input" id="customEngineInput" type="text" placeholder="https://search.example.com/?q={query}" />
+                  <button class="btn-secondary" id="saveCustomEngineBtn" type="button">保存</button>
+                </div>
               </div>
             </div>
           </div>
@@ -2303,6 +2634,10 @@
         $('navDownloads').classList.toggle('active', tab === 'downloads');
         $('navBrowser').classList.toggle('active', tab === 'browser');
         $('navSettings').classList.toggle('active', tab === 'settings');
+        if (tab === 'browser' && typeof peekSniffFab === 'function') {
+          var badgeNum = parseInt($('sniffCountBadge').textContent, 10) || 0;
+          if (badgeNum > 0) peekSniffFab(2600);
+        }
         if (tab === 'settings' && typeof syncSettingsAnchorFromScroll === 'function') {
           requestAnimationFrame(syncSettingsAnchorFromScroll);
         }
@@ -3010,6 +3345,24 @@
 
         var res = filterSniffItems();
         $('sniffCountBadge').textContent = String(res.visible.length);
+        var fab = $('openSniffDrawerBtn');
+        if (fab) {
+          fab.classList.toggle('hidden', res.visible.length === 0);
+          if (res.visible.length === 0) {
+            if (sniffDockTimer) {
+              clearTimeout(sniffDockTimer);
+              sniffDockTimer = null;
+            }
+          } else if (res.visible.length !== lastSniffVisibleCount) {
+            peekSniffFab(2600);
+          }
+        }
+        lastSniffVisibleCount = res.visible.length;
+        var sheetMeta = $('sheetSniffMeta');
+        if (sheetMeta) {
+          sheetMeta.textContent = res.visible.length + ' 条';
+          sheetMeta.classList.toggle('accent', res.visible.length > 0);
+        }
         $('sniffFilterSummary').textContent = '显示 ' + res.visible.length + ' 条 / 共捕获 ' + res.total + ' 条 (规则过滤 ' + res.filteredOut + ' 条)';
 
         var container = $('sniffListContainer');
@@ -3076,11 +3429,271 @@
         });
       }
 
+      function closeBrowserMore() {
+        $('browserMoreOverlay').classList.remove('open');
+      }
+
+      $('browserMoreBtn').addEventListener('click', function () {
+        $('browserMoreOverlay').classList.add('open');
+      });
+
+      $('browserMoreOverlay').addEventListener('click', function (e) {
+        if (e.target === $('browserMoreOverlay')) closeBrowserMore();
+      });
+
+      var browserHistory = [2, 1];
+      var browserHistoryIndex = 1;
+
+      function syncBrowserNavButtons() {
+        $('browserBackBtn').disabled = browserHistoryIndex <= 0;
+        $('browserForwardBtn').disabled = browserHistoryIndex >= browserHistory.length - 1;
+      }
+
+      function applySamplePage(pageNum) {
+        state.samplePage = pageNum;
+        if (pageNum === 1) {
+          state.sniffPoolPage1 = initialSniffPoolPage1.slice();
+          $('browserUrlInput').value = 'https://media.example.org/watch/ep01';
+          $('mockPageVideoTitle').textContent = '深海微光 第01集 (HLS 流媒体播放中)';
+          $('mockPageVideoMeta').textContent = '已自动拦截到 M3U8、MP4 与 MKV 媒体请求并采集 Referer';
+          $('mockArticleHeading').textContent = '当前网页已就绪';
+        } else {
+          state.sniffPoolPage2 = initialSniffPoolPage2.slice();
+          $('browserUrlInput').value = 'https://live.example.org/room/802';
+          $('mockPageVideoTitle').textContent = '赛事实时直播频道 (LIVE)';
+          $('mockPageVideoMeta').textContent = '检测到无结束标记直播流，嗅探列表将主动标注风险';
+          $('mockArticleHeading').textContent = '直播流识别示例';
+        }
+        renderSniffList();
+        syncBrowserNavButtons();
+      }
+
+      function navigateToSamplePage(pageNum) {
+        if (browserHistory[browserHistoryIndex] !== pageNum) {
+          browserHistory = browserHistory.slice(0, browserHistoryIndex + 1);
+          browserHistory.push(pageNum);
+          browserHistoryIndex = browserHistory.length - 1;
+        }
+        applySamplePage(pageNum);
+      }
+
+      $('browserBackBtn').addEventListener('click', function () {
+        if (browserHistoryIndex <= 0) return;
+        browserHistoryIndex -= 1;
+        applySamplePage(browserHistory[browserHistoryIndex]);
+        showToast('已后退上一页');
+      });
+
+      $('browserForwardBtn').addEventListener('click', function () {
+        if (browserHistoryIndex >= browserHistory.length - 1) return;
+        browserHistoryIndex += 1;
+        applySamplePage(browserHistory[browserHistoryIndex]);
+        showToast('已前进下一页');
+      });
+
+      $('sheetReloadBtn').addEventListener('click', function () {
+        closeBrowserMore();
+        $('browserRefreshBtn').click();
+      });
+      $('sheetClosePageBtn').addEventListener('click', function () {
+        closeBrowserMore();
+        if (state.samplePage === 1) state.sniffPoolPage1 = [];
+        else state.sniffPoolPage2 = [];
+        $('browserUrlInput').value = '';
+        renderSniffList();
+        showToast('已关闭当前页面并释放 WebView 内存');
+      });
+      $('sheetSniffBtn').addEventListener('click', function () {
+        closeBrowserMore();
+        openSniffDrawer();
+      });
+      $('sheetBookmarkBtn').addEventListener('click', function () {
+        closeBrowserMore();
+        showToast('已打开书签收藏');
+      });
+      $('sheetHistoryBtn').addEventListener('click', function () {
+        closeBrowserMore();
+        showToast('已打开浏览记录');
+      });
+      $('sheetDebugBtn').addEventListener('click', function () {
+        closeBrowserMore();
+        showToast('已打开嗅探诊断流水');
+      });
+
       $('uaToggleBtn').addEventListener('click', function () {
         state.uaDesktop = !state.uaDesktop;
-        $('uaToggleBtn').textContent = state.uaDesktop ? 'UA: 桌面版' : 'UA: 手机版';
+        $('sheetUaMeta').textContent = state.uaDesktop ? '桌面版' : '手机版';
+        closeBrowserMore();
         showToast('已切换为' + (state.uaDesktop ? '桌面端 UA' : '移动端 UA') + '并刷新');
       });
+
+      var currentEngine = 'Google';
+      $('sheetEngineBtn').addEventListener('click', function () {
+        closeBrowserMore();
+        $('searchEngineOverlay').classList.add('open');
+      });
+      $('closeSearchEngineBtn').addEventListener('click', function () {
+        $('searchEngineOverlay').classList.remove('open');
+      });
+      $('searchEngineOverlay').addEventListener('click', function (e) {
+        if (e.target === $('searchEngineOverlay')) $('searchEngineOverlay').classList.remove('open');
+      });
+      $('engineChipWrap').addEventListener('click', function (e) {
+        var btn = e.target.closest('.engine-chip');
+        if (!btn) return;
+        currentEngine = btn.getAttribute('data-engine');
+        document.querySelectorAll('#engineChipWrap .engine-chip').forEach(function (c) {
+          c.classList.toggle('active', c === btn);
+        });
+        $('customEngineRow').style.display = currentEngine === '自定义' ? 'flex' : 'none';
+        $('sheetEngineMeta').textContent = currentEngine;
+        $('browserUrlInput').placeholder = '输入网址或使用 ' + currentEngine + ' 搜索';
+        if (currentEngine !== '自定义') {
+          showToast('默认搜索引擎已切换为 ' + currentEngine);
+        }
+      });
+      $('saveCustomEngineBtn').addEventListener('click', function () {
+        $('searchEngineOverlay').classList.remove('open');
+        showToast('已保存自定义搜索引擎模板');
+      });
+
+      var sniffDockTimer = null;
+      var sniffDockedSide = 'right';
+      var lastSniffVisibleCount = 0;
+      var sniffHovered = false;
+      var sniffDragging = false;
+
+      function peekSniffFab(durationMs) {
+        var fab = $('openSniffDrawerBtn');
+        if (!fab || fab.classList.contains('hidden')) return;
+        if (sniffDockTimer) {
+          clearTimeout(sniffDockTimer);
+          sniffDockTimer = null;
+        }
+        fab.classList.remove('docked');
+        if (sniffHovered || sniffDragging) return;
+        sniffDockTimer = setTimeout(function () {
+          if (!sniffHovered && !sniffDragging && !fab.classList.contains('hidden')) {
+            fab.classList.add('docked');
+          }
+          sniffDockTimer = null;
+        }, durationMs || 2600);
+      }
+
+      // Side-Docked Sniff Widget: hover peek, scroll auto-dock, 2D drag + left/right edge snap
+      (function setupSniffFabDrag() {
+        var fab = $('openSniffDrawerBtn');
+        var webBody = $('webviewMockBody');
+        var moved = false;
+        var startX = 0;
+        var startY = 0;
+        var startLeft = 0;
+        var startTop = 0;
+
+        fab.addEventListener('mouseenter', function () {
+          sniffHovered = true;
+          if (sniffDockTimer) {
+            clearTimeout(sniffDockTimer);
+            sniffDockTimer = null;
+          }
+          fab.classList.remove('docked');
+        });
+
+        fab.addEventListener('mouseleave', function () {
+          sniffHovered = false;
+          if (sniffDragging || fab.classList.contains('hidden')) return;
+          if (sniffDockTimer) clearTimeout(sniffDockTimer);
+          sniffDockTimer = setTimeout(function () {
+            if (!sniffHovered && !sniffDragging && !fab.classList.contains('hidden')) {
+              fab.classList.add('docked');
+            }
+            sniffDockTimer = null;
+          }, 900);
+        });
+
+        if (webBody) {
+          webBody.addEventListener('scroll', function () {
+            if (!sniffHovered && !sniffDragging && !fab.classList.contains('hidden')) {
+              if (sniffDockTimer) {
+                clearTimeout(sniffDockTimer);
+                sniffDockTimer = null;
+              }
+              fab.classList.add('docked');
+            }
+          }, { passive: true });
+        }
+
+        fab.addEventListener('pointerdown', function (e) {
+          sniffDragging = true;
+          moved = false;
+          startX = e.clientX;
+          startY = e.clientY;
+          var parentRect = $('pageBrowser').getBoundingClientRect();
+          var fabRect = fab.getBoundingClientRect();
+          startLeft = fabRect.left - parentRect.left;
+          startTop = fabRect.top - parentRect.top;
+          if (sniffDockTimer) {
+            clearTimeout(sniffDockTimer);
+            sniffDockTimer = null;
+          }
+          fab.setPointerCapture(e.pointerId);
+        });
+
+        fab.addEventListener('pointermove', function (e) {
+          if (!sniffDragging) return;
+          var dx = e.clientX - startX;
+          var dy = e.clientY - startY;
+          if (!moved && (Math.abs(dx) > 5 || Math.abs(dy) > 5)) {
+            moved = true;
+            fab.classList.remove('docked');
+            fab.classList.add('dragging');
+            fab.style.bottom = 'auto';
+            fab.style.right = 'auto';
+            fab.style.left = startLeft + 'px';
+            fab.style.top = startTop + 'px';
+          }
+          if (!moved) return;
+          var pageEl = $('pageBrowser');
+          var parentW = pageEl.clientWidth || 360;
+          var parentH = pageEl.clientHeight || 600;
+          var fabW = fab.offsetWidth || 80;
+          var fabH = fab.offsetHeight || 42;
+          var nextLeft = Math.max(0, Math.min(parentW - fabW, startLeft + dx));
+          var nextTop = Math.max(66, Math.min(parentH - fabH - 12, startTop + dy));
+          fab.style.left = nextLeft + 'px';
+          fab.style.top = nextTop + 'px';
+        });
+
+        function finishDrag(e) {
+          if (!sniffDragging) return;
+          sniffDragging = false;
+          fab.classList.remove('dragging');
+          try { fab.releasePointerCapture(e.pointerId); } catch (err) {}
+          if (!moved) {
+            openSniffDrawer();
+            return;
+          }
+          var pageEl = $('pageBrowser');
+          var parentW = pageEl.clientWidth || 360;
+          var parentH = pageEl.clientHeight || 600;
+          var fabRect = fab.getBoundingClientRect();
+          var parentRect = pageEl.getBoundingClientRect();
+          var centerX = fabRect.left - parentRect.left + fabRect.width / 2;
+          var currentTop = parseFloat(fab.style.top) || (fabRect.top - parentRect.top);
+          var nextBottom = Math.max(16, Math.min(parentH - 120, parentH - currentTop - (fab.offsetHeight || 42)));
+
+          sniffDockedSide = centerX < parentW / 2 ? 'left' : 'right';
+          fab.classList.toggle('dock-left', sniffDockedSide === 'left');
+          fab.style.left = '';
+          fab.style.right = '';
+          fab.style.top = '';
+          fab.style.bottom = nextBottom + 'px';
+          peekSniffFab(2400);
+        }
+
+        fab.addEventListener('pointerup', finishDrag);
+        fab.addEventListener('pointercancel', finishDrag);
+      })();
 
       $('browserRefreshBtn').addEventListener('click', function () {
         if (state.samplePage === 1) {
@@ -3089,27 +3702,16 @@
           state.sniffPoolPage2 = initialSniffPoolPage2.slice();
         }
         renderSniffList();
+        peekSniffFab(2600);
         showToast('页面已刷新并重新探测媒体流');
       });
 
       $('loadSamplePage1Btn').addEventListener('click', function () {
-        state.samplePage = 1;
-        state.sniffPoolPage1 = initialSniffPoolPage1.slice();
-        $('browserUrlInput').value = 'https://media.example.org/watch/ep01';
-        $('mockPageVideoTitle').textContent = '深海微光 第01集 (HLS 流媒体播放中)';
-        $('mockPageVideoMeta').textContent = '已自动拦截到 M3U8、MP4 与 MKV 媒体请求并采集 Referer';
-        $('mockArticleHeading').textContent = '当前网页已就绪';
-        renderSniffList();
+        navigateToSamplePage(1);
       });
 
       $('loadSamplePage2Btn').addEventListener('click', function () {
-        state.samplePage = 2;
-        state.sniffPoolPage2 = initialSniffPoolPage2.slice();
-        $('browserUrlInput').value = 'https://live.example.org/room/802';
-        $('mockPageVideoTitle').textContent = '赛事实时直播频道 (LIVE)';
-        $('mockPageVideoMeta').textContent = '检测到无结束标记直播流，嗅探列表将主动标注风险';
-        $('mockArticleHeading').textContent = '直播流识别示例';
-        renderSniffList();
+        navigateToSamplePage(2);
       });
 
       $('clearSniffListBtn').addEventListener('click', function () {
@@ -3127,7 +3729,6 @@
         $('sniffDrawerOverlay').classList.add('open');
       }
 
-      $('openSniffDrawerBtn').addEventListener('click', openSniffDrawer);
       $('openSniffDrawerCta').addEventListener('click', openSniffDrawer);
       $('closeSniffDrawerBtn').addEventListener('click', function () {
         $('sniffDrawerOverlay').classList.remove('open');
@@ -3650,6 +4251,7 @@
       /* Initial Render */
       renderTasks();
       renderSniffList();
+      syncBrowserNavButtons();
       renderRuleList('settingsBlacklistContainer', state.blacklist);
       renderRuleList('settingsWhitelistContainer', state.whitelist);
       syncThemeModeButtons();

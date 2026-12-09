@@ -84,11 +84,29 @@ class _StubPlayer implements PreviewPlayer {
 }
 
 void main() {
-  test('buildBrowserSettings enables shouldOverrideUrlLoading and blocks JS popups', () {
+  test('buildBrowserSettings enables shouldOverrideUrlLoading, blocks JS popups, and enables pinch zoom', () {
     final settings = buildBrowserSettings(isDark: false);
     expect(settings.useShouldOverrideUrlLoading, isTrue);
     expect(settings.javaScriptCanOpenWindowsAutomatically, isFalse);
     expect(settings.supportMultipleWindows, isTrue);
+    expect(settings.supportZoom, isTrue);
+    expect(settings.builtInZoomControls, isTrue);
+    expect(settings.displayZoomControls, isFalse);
+    expect(settings.useWideViewPort, isTrue);
+    expect(settings.loadWithOverviewMode, isFalse);
+    expect(settings.preferredContentMode, UserPreferredContentMode.MOBILE);
+
+    applyBrowserViewportMode(settings, desktop: true);
+    expect(settings.supportZoom, isTrue);
+    expect(settings.builtInZoomControls, isTrue);
+    expect(settings.displayZoomControls, isFalse);
+    expect(settings.useWideViewPort, isTrue);
+    expect(settings.loadWithOverviewMode, isTrue);
+    expect(settings.preferredContentMode, UserPreferredContentMode.DESKTOP);
+
+    applyBrowserViewportMode(settings, desktop: false);
+    expect(settings.loadWithOverviewMode, isFalse);
+    expect(settings.preferredContentMode, UserPreferredContentMode.MOBILE);
   });
 
   testWidgets('BrowserNavigationGate allows iframe subframes but blocks main-frame cross-site on cancel',

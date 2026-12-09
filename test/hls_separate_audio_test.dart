@@ -24,6 +24,9 @@ class _AudioTestGateway implements DownloadEngineGateway {
   Stream<List<DownloadTask>> get taskUpdates => const Stream.empty();
 
   @override
+  Future<int> getAvailableStorageBytes() async => 0;
+
+  @override
   Future<ProbeResult> probeUrl(
     String url, {
     Map<String, String> headers = const {},

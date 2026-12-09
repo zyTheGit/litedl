@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:litedl/features/browser/browser_more_sheet.dart';
 import 'package:litedl/features/browser/sniff_controller.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
 
-/// 嗅探页顶栏：后退/前进/网址栏/刷新 + 手机·桌面版切换 + 关闭页面 + 浏览记录 + 调试入口 + 嗅探计数。
+/// 嗅探页单行极简顶栏：后退、前进 + 内嵌清空/刷新的地址栏 + 更多操作按钮。
 ///
 /// 纯展示组件，所有动作由 [BrowserPage] 注入，颜色全部取自 [AppColors]，
 /// 避免硬编码白色导致亮色主题下图标隐形。
@@ -27,6 +28,12 @@ class BrowserTopBar extends StatelessWidget {
     required this.onReload,
     required this.onOpenDebug,
     required this.onOpenHistory,
+    this.onOpenBookmarks,
+    this.searchEngineLabel,
+    this.onOpenSearchEngine,
+    this.bookmarkCount = 0,
+    this.historyCount = 0,
+    this.onOpenMore,
     required this.onOpenDrawer,
   });
 
@@ -55,133 +62,84 @@ class BrowserTopBar extends StatelessWidget {
   final VoidCallback onReload;
   final VoidCallback onOpenDebug;
   final VoidCallback onOpenHistory;
+  final VoidCallback? onOpenBookmarks;
+  final String? searchEngineLabel;
+  final VoidCallback? onOpenSearchEngine;
+  final int bookmarkCount;
+  final int historyCount;
+  final Future<void> Function(Future<void> Function() openSheet)? onOpenMore;
   final VoidCallback onOpenDrawer;
+
+  void _openMoreSheet(BuildContext context) {
+    Future<void> open() => showBrowserMoreSheet(
+          context,
+          canClosePage: canClosePage,
+          desktopUaEnabled: desktopUaEnabled,
+          sniffCount: sniff.visibleItems.length,
+          searchEngineLabel: searchEngineLabel ?? 'Google',
+          bookmarkCount: bookmarkCount,
+          historyCount: historyCount,
+          onReload: onReload,
+          onClosePage: onClosePage,
+          onOpenDrawer: onOpenDrawer,
+          onToggleUa: onToggleUa,
+          onOpenSearchEngine: onOpenSearchEngine,
+          onOpenBookmarks: onOpenBookmarks,
+          onOpenHistory: onOpenHistory,
+          onOpenDebug: onOpenDebug,
+        );
+    if (onOpenMore != null) {
+      onOpenMore!(open);
+    } else {
+      open();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
       decoration: BoxDecoration(
         color: colors.bgSurface,
         border: Border(bottom: BorderSide(color: colors.borderHairline)),
       ),
-      child: Column(
+      child: Row(
         children: [
-          Row(
-            children: [
-              _iconButton(
-                colors: colors,
-                tooltip: '后退',
-                onPressed: onBack,
-                icon: AppIconKind.back,
-                enabled: canGoBack,
-              ),
-              _iconButton(
-                colors: colors,
-                tooltip: '前进',
-                onPressed: onForward,
-                icon: AppIconKind.back,
-                flip: true,
-                enabled: canGoForward,
-              ),
-              Expanded(
-                child: SizedBox(
-                  height: 44,
-                  child: _AddressTextField(
-                    controller: urlController,
-                    focusNode: urlFocusNode,
-                    onSubmitted: onSubmitted,
-                    onClearUrl: onClearUrl,
-                  ),
-                ),
-              ),
-              _iconButton(
-                colors: colors,
-                tooltip: '刷新',
-                onPressed: onReload,
-                icon: AppIconKind.retry,
-              ),
-              const SizedBox(width: 4),
-            ],
+          _iconButton(
+            colors: colors,
+            tooltip: '后退',
+            onPressed: onBack,
+            icon: AppIconKind.back,
+            enabled: canGoBack,
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-            child: Row(
-              children: [
-                SizedBox(
-                  height: 44,
-                  child: TextButton.icon(
-                    onPressed: onToggleUa,
-                    style: TextButton.styleFrom(
-                      foregroundColor: colors.textPrimary,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
-                    icon: AppIcon(
-                      AppIconKind.globe,
-                      size: 18,
-                      color: colors.textPrimary,
-                    ),
-                    label: Text(
-                      desktopUaEnabled ? '桌面版' : '手机版',
-                      maxLines: 1,
-                      softWrap: false,
-                      style: AppTypography.metaMedium.copyWith(
-                          color: colors.textPrimary),
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                _iconButton(
-                  colors: colors,
-                  tooltip: '关闭页面',
-                  onPressed: onClosePage,
-                  icon: AppIconKind.close,
-                  enabled: canClosePage,
-                ),
-                const SizedBox(width: 4),
-                _iconButton(
-                  colors: colors,
-                  tooltip: '浏览记录',
-                  onPressed: onOpenHistory,
-                  icon: AppIconKind.clock,
-                ),
-                const SizedBox(width: 4),
-                _iconButton(
-                  colors: colors,
-                  tooltip: '调试诊断',
-                  onPressed: onOpenDebug,
-                  icon: AppIconKind.more,
-                ),
-                const SizedBox(width: 4),
-                ListenableBuilder(
-                  listenable: sniff,
-                  builder: (context, _) {
-                    final count = sniff.visibleItems.length;
-                    final tint = count > 0 ? colors.accent : colors.textMuted;
-                    return SizedBox(
-                      height: 44,
-                      child: OutlinedButton(
-                        onPressed: onOpenDrawer,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: tint,
-                          side: BorderSide(color: colors.borderHairline),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: Text(
-                          '嗅探结果 ($count)',
-                          maxLines: 1,
-                          softWrap: false,
-                          style: AppTypography.metaMedium.copyWith(color: tint),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ],
+          _iconButton(
+            colors: colors,
+            tooltip: '前进',
+            onPressed: onForward,
+            icon: AppIconKind.back,
+            flip: true,
+            enabled: canGoForward,
+          ),
+          Expanded(
+            child: SizedBox(
+              height: 44,
+              child: _AddressTextField(
+                controller: urlController,
+                focusNode: urlFocusNode,
+                onSubmitted: onSubmitted,
+                onClearUrl: onClearUrl,
+                onReload: onReload,
+              ),
             ),
+          ),
+          const SizedBox(width: 2),
+          IconButton(
+            key: const Key('browserMoreMenuBtn'),
+            tooltip: '更多操作',
+            onPressed: () => _openMoreSheet(context),
+            icon: AppIcon(AppIconKind.more, size: 20, color: colors.textPrimary),
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           ),
         ],
       ),
@@ -204,6 +162,7 @@ class BrowserTopBar extends StatelessWidget {
     return IconButton(
       tooltip: tooltip,
       onPressed: enabled ? onPressed : null,
+      padding: EdgeInsets.zero,
       icon: flip ? Transform.flip(flipX: true, child: glyph) : glyph,
       constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
     );
@@ -217,12 +176,14 @@ class _AddressTextField extends StatefulWidget {
     required this.focusNode,
     required this.onSubmitted,
     required this.onClearUrl,
+    required this.onReload,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
   final ValueChanged<String> onSubmitted;
   final VoidCallback onClearUrl;
+  final VoidCallback onReload;
 
   @override
   State<_AddressTextField> createState() => _AddressTextFieldState();
@@ -266,6 +227,7 @@ class _AddressTextFieldState extends State<_AddressTextField> {
       }
     }
     _wasFocused = hasFocus;
+    if (mounted) setState(() {});
   }
 
   @override
@@ -291,15 +253,26 @@ class _AddressTextFieldState extends State<_AddressTextField> {
                 const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
             filled: true,
             fillColor: colors.bgSecondary,
-            // 有内容时出现一键清空，热区 44×44。
-            suffixIcon: value.text.isEmpty
-                ? null
-                : IconButton(
+            // 获焦且有内容时显示一键清空，其余状态显示内嵌刷新，热区 44×44。
+            suffixIcon: widget.focusNode.hasFocus && value.text.isNotEmpty
+                ? IconButton(
                     tooltip: '清空地址',
                     onPressed: widget.onClearUrl,
                     padding: EdgeInsets.zero,
                     icon: AppIcon(
                       AppIconKind.close,
+                      size: 18,
+                      color: colors.textMuted,
+                    ),
+                    constraints:
+                        const BoxConstraints(minWidth: 44, minHeight: 44),
+                  )
+                : IconButton(
+                    tooltip: '刷新',
+                    onPressed: widget.onReload,
+                    padding: EdgeInsets.zero,
+                    icon: AppIcon(
+                      AppIconKind.retry,
                       size: 18,
                       color: colors.textMuted,
                     ),

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/features/downloads/audio_track_selector.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
+import 'package:litedl/features/downloads/storage_preflight.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/utils/formatters.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
@@ -332,6 +333,15 @@ class _TaskSheetState extends State<TaskSheet> {
     if (_probeResult == null) {
       await _probeUrl();
       if (_probeResult == null) return;
+    }
+    final avail = await widget.controller.getAvailableStorageBytes();
+    if (!mounted) return;
+    if (!await confirmLowStorageIfNeeded(
+      context,
+      availableBytes: avail,
+      estimatedTaskBytes: _probeResult!.totalBytes,
+    )) {
+      return;
     }
 
     setState(() {

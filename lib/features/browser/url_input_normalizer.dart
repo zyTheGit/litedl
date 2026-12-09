@@ -1,14 +1,10 @@
+import 'package:litedl/core/models/search_engine.dart';
+
 /// 地址栏输入归一化：补全协议、识别裸域名、按 UA 模式选搜索引擎与移动站点。
 ///
 /// 纯字符串逻辑，不依赖 Flutter/WebView，便于单测。
 class UrlInputNormalizer {
   const UrlInputNormalizer._();
-
-  /// 桌面版搜索引擎（与抓取端一致）。
-  static const String desktopSearchPrefix = 'https://www.baidu.com/s?wd=';
-
-  /// 手机版搜索引擎：手机版 UA 下走移动站，避免百度返回桌面版结果页。
-  static const String mobileSearchPrefix = 'https://m.baidu.com/s?wd=';
 
   /// 已知站点的移动版域名。键为去掉 `www.` 后的基名。
   ///
@@ -38,14 +34,17 @@ class UrlInputNormalizer {
   /// - 裸域名（含 `.` 且无空格）补 `https://`；
   /// - 其余按关键词搜索，手机版模式用移动搜索站；
   /// - 手机版模式下命中 [mobileHosts] 时替换为移动站域名。
-  static String? normalize(String raw, {required bool desktopUa}) {
+  static String? normalize(
+    String raw, {
+    required bool desktopUa,
+    SearchEngineConfig searchEngine = const SearchEngineConfig(),
+  }) {
     final input = raw.trim();
     if (input.isEmpty) return null;
 
     final direct = asDirectUrl(input);
     if (direct == null) {
-      final prefix = desktopUa ? desktopSearchPrefix : mobileSearchPrefix;
-      return '$prefix${Uri.encodeComponent(input)}';
+      return searchEngine.buildSearchUrl(input, desktopUa: desktopUa);
     }
     return desktopUa ? direct : toMobileUrl(direct);
   }

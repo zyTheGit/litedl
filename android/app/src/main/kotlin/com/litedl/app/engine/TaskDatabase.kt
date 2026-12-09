@@ -106,13 +106,9 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(
 
     @Synchronized
     fun updateUnitOffset(taskId: String, unitIndex: Int, downloadedOffset: Long) {
-        val db = writableDatabase
-        val cv = ContentValues().apply {
-            put("downloaded_offset", downloadedOffset)
-        }
-        db.update(
+        writableDatabase.update(
             TABLE_UNITS,
-            cv,
+            unitOffsetValues(downloadedOffset),
             "task_id = ? AND unit_index = ?",
             arrayOf(taskId, unitIndex.toString())
         )
@@ -175,17 +171,62 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(
         completedUnits: Int,
         totalUnits: Int
     ) {
+        writableDatabase.update(
+            TABLE_TASKS,
+            taskProgressValues(downloadedBytes, totalBytes, completedUnits, totalUnits),
+            "id = ?",
+            arrayOf(id)
+        )
+    }
+
+    @Synchronized
+    fun checkpointUnitAndTask(
+        taskId: String,
+        unitIndex: Int,
+        offset: Long,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        completedUnits: Int,
+        totalUnits: Int
+    ) {
         val db = writableDatabase
-        val cv = ContentValues().apply {
-            put("downloaded_bytes", downloadedBytes)
-            if (totalBytes > 0L) {
-                put("total_bytes", totalBytes)
-            }
-            put("completed_units", completedUnits)
-            put("total_units", totalUnits)
-            put("updated_at", System.currentTimeMillis())
+        db.beginTransaction()
+        try {
+            db.update(
+                TABLE_UNITS,
+                unitOffsetValues(offset),
+                "task_id = ? AND unit_index = ?",
+                arrayOf(taskId, unitIndex.toString())
+            )
+            db.update(
+                TABLE_TASKS,
+                taskProgressValues(downloadedBytes, totalBytes, completedUnits, totalUnits),
+                "id = ?",
+                arrayOf(taskId)
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
-        db.update(TABLE_TASKS, cv, "id = ?", arrayOf(id))
+    }
+
+    private fun unitOffsetValues(downloadedOffset: Long): ContentValues = ContentValues().apply {
+        put("downloaded_offset", downloadedOffset)
+    }
+
+    private fun taskProgressValues(
+        downloadedBytes: Long,
+        totalBytes: Long,
+        completedUnits: Int,
+        totalUnits: Int
+    ): ContentValues = ContentValues().apply {
+        put("downloaded_bytes", downloadedBytes)
+        if (totalBytes > 0L) {
+            put("total_bytes", totalBytes)
+        }
+        put("completed_units", completedUnits)
+        put("total_units", totalUnits)
+        put("updated_at", System.currentTimeMillis())
     }
 
     @Synchronized
