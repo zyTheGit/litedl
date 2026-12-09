@@ -25,6 +25,7 @@ class PlayerBottomBar extends StatefulWidget {
     this.onQualitySelected,
     this.displayMode = PlayerDisplayMode.contain,
     this.onDisplayModeSelected,
+    this.onSubtitleSelected,
   });
 
   final Duration position;
@@ -46,6 +47,7 @@ class PlayerBottomBar extends StatefulWidget {
   final VoidCallback? onQualitySelected;
   final PlayerDisplayMode displayMode;
   final ValueChanged<PlayerDisplayMode>? onDisplayModeSelected;
+  final VoidCallback? onSubtitleSelected;
 
   @override
   State<PlayerBottomBar> createState() => _PlayerBottomBarState();
@@ -142,6 +144,21 @@ class _PlayerBottomBarState extends State<PlayerBottomBar> {
                   ),
                 ),
               const Spacer(),
+              if (widget.onSubtitleSelected != null)
+                TextButton(
+                  onPressed: widget.onSubtitleSelected,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(44, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: Text(
+                    '字幕',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: AppTypography.metaMedium.copyWith(color: Colors.white),
+                  ),
+                ),
               if (widget.onDisplayModeSelected != null)
                 PlayerDisplayButton(
                   mode: widget.displayMode,

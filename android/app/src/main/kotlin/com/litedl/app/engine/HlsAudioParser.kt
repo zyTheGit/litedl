@@ -160,6 +160,7 @@ object HlsAudioParser {
                     else -> "默认画质"
                 }
                 val audioGroupId = attrs["AUDIO"]?.trim().orEmpty()
+                val subtitleGroupId = attrs["SUBTITLES"]?.trim().orEmpty()
                 val tracks = if (audioGroupId.isNotEmpty()) {
                     audioGroups[audioGroupId].orEmpty().toList()
                 } else {
@@ -174,6 +175,7 @@ object HlsAudioParser {
                         width = width,
                         height = height,
                         audioGroupId = audioGroupId,
+                        subtitleGroupId = subtitleGroupId,
                         audioTracks = tracks,
                         hasSeparateAudio = tracks.isNotEmpty()
                     )

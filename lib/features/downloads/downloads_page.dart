@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/features/downloads/batch_import_sheet.dart';
 import 'package:litedl/features/downloads/downloads_batch_bar.dart';
+import 'package:litedl/features/downloads/clipboard_video_link_detector.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/downloads/downloads_empty_state.dart';
 import 'package:litedl/features/downloads/downloads_search_bar.dart';
@@ -36,12 +37,16 @@ class _DownloadsPageState extends State<DownloadsPage>
   _DownloadFilter _filter = _DownloadFilter.active;
   String _searchQuery = '';
   bool _multiSelect = false;
+  final _clipboardLinkDetector = ClipboardVideoLinkDetector();
   final Set<String> _selectedIds = <String>{};
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_clipboardLinkDetector.check(context, widget.controller));
+    });
   }
 
   @override
@@ -55,6 +60,7 @@ class _DownloadsPageState extends State<DownloadsPage>
     // 用户可能在文件管理器里删除了已完成文件，回到前台时重新核对。
     if (state == AppLifecycleState.resumed) {
       unawaited(widget.controller.refreshMissingFiles());
+      unawaited(_clipboardLinkDetector.check(context, widget.controller));
     }
   }
 

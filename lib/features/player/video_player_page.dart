@@ -6,14 +6,19 @@ import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/player/player_bottom_bar.dart';
 import 'package:litedl/features/player/player_device_controls.dart';
 import 'package:litedl/features/player/player_display_mode.dart';
+import 'package:litedl/features/player/player_file_actions.dart';
+import 'package:litedl/features/player/player_media_info_sheet.dart';
 import 'package:litedl/features/player/player_playback_controller.dart';
+import 'package:litedl/features/player/player_quality_actions.dart';
 import 'package:litedl/features/player/player_quality_menu.dart';
 import 'package:litedl/features/player/player_seek_gesture.dart';
 import 'package:litedl/features/player/player_status_views.dart';
 import 'package:litedl/features/player/player_swipe_controller.dart';
 import 'package:litedl/features/player/player_swipe_hud.dart';
 import 'package:litedl/features/player/player_top_bar.dart';
+import 'package:litedl/features/player/player_subtitles.dart';
 import 'package:litedl/features/player/preview_player.dart';
+import 'package:litedl/features/player/subtitle_tracks_for_output.dart';
 import 'package:litedl/shared/utils/screen_orientation_helper.dart';
 
 /// 极简全屏内置播放器（沉浸式纯黑画布）。
@@ -98,12 +103,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   bool _rotated = false;
   bool _locked = false;
   bool _lockIconVisible = false;
+  late final PlayerSubtitleController _subtitles;
   double? _dragPositionMs;
   PlayerDisplayMode _displayMode = PlayerDisplayMode.contain;
 
   @override
   void initState() {
     super.initState();
+    _subtitles = PlayerSubtitleController(
+      tracks: subtitleTracksForOutput(widget.downloadsController, widget.source),
+      headers: widget.headers,
+    );
     _controller = PlayerPlaybackController(
       builder: widget.previewBuilder ?? buildPreviewPlayer,
       target: _resolveTarget(),
@@ -177,6 +187,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     _hideTimer?.cancel();
     _lockHideTimer?.cancel();
     _swipe.dispose();
+    _subtitles.dispose();
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     unawaited(_device.clearBrightnessOverride());
@@ -258,64 +269,20 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   }
 
   Future<void> _openQualityMenu() async {
-    if (!_controller.hasQualityOptions) return;
     _hideTimer?.cancel();
-    final selected = await showPlayerQualityMenu(
-      context,
-      options: _controller.qualityOptions,
-      selectedIndex: _controller.qualityIndex,
-      pinned: _controller.qualityPinned,
-    );
+    await showQualitySelection(context, _controller);
+    if (mounted) _scheduleAutoHide();
+  }
+
+  Future<void> _openSubtitles() async {
+    await showPlayerSubtitleMenu(context, _subtitles);
     if (!mounted) return;
-    if (selected == kResumeAutoQuality) {
-      _controller.resumeAuto();
-    } else if (selected != null) {
-      await _controller.selectQuality(selected);
+    if (_subtitles.error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_subtitles.error!)),
+      );
     }
     _scheduleAutoHide();
-  }
-
-  Future<void> _openExternal() async {
-    await _controller.pause();
-    final fn = widget.onOpenExternal;
-    if (fn != null) {
-      try {
-        await fn();
-      } catch (_) {}
-      return;
-    }
-    final controller = widget.downloadsController;
-    if (controller == null) return;
-    try {
-      await controller.openExternalPlayer(widget.source);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('未检测到可用的外部播放器')),
-        );
-      }
-    }
-  }
-
-  Future<void> _share() async {
-    final fn = widget.onShareFile;
-    if (fn != null) {
-      try {
-        await fn();
-      } catch (_) {}
-      return;
-    }
-    final controller = widget.downloadsController;
-    if (controller == null) return;
-    try {
-      await controller.shareFile(widget.source);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('分享失败')),
-        );
-      }
-    }
   }
 
   @override
@@ -362,6 +329,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                   )
                 else
                   const PlayerLoadingView(),
+                if (value.initialized)
+                  Positioned.fill(
+                    child: AnimatedBuilder(
+                      animation: _subtitles,
+                      builder: (_, _) => SubtitleCaption(
+                        cue: _subtitles.cueAt(value.position),
+                      ),
+                    ),
+                  ),
                 if (value.initialized && !_locked)
                   AnimatedOpacity(
                     key: const Key('playerControlsOverlay'),
@@ -417,8 +393,29 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               widget.onShareFile != null ||
               widget.downloadsController != null,
           onBack: () => Navigator.of(context).maybePop(),
-          onOpenExternal: _openExternal,
-          onShare: _share,
+          onOpenExternal: () async {
+            await _controller.pause();
+            if (!mounted) return;
+            await openPlayerFileExternally(
+              context: context,
+              source: widget.source,
+              controller: widget.downloadsController,
+              onOpenExternal: widget.onOpenExternal,
+            );
+          },
+          onShare: () => sharePlayerFile(
+            context: context,
+            source: widget.source,
+            controller: widget.downloadsController,
+            onShareFile: widget.onShareFile,
+          ),
+          onShowInfo: () => showPlayerMediaInfoSheet(
+            context,
+            width: value.videoWidth,
+            height: value.videoHeight,
+            aspectRatio: value.aspectRatio,
+            codec: codecForOutput(widget.downloadsController, widget.source),
+          ),
         ),
         const Spacer(),
         PlayerBottomBar(
@@ -436,6 +433,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             setState(() => _displayMode = m);
             _scheduleAutoHide();
           },
+          onSubtitleSelected: _openSubtitles,
           onPlayPause: () {
             if (value.isPlaying) {
               _controller.pause();

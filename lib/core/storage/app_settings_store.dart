@@ -34,6 +34,7 @@ class AppSettingsStore {
   static const _kHistory = 'cfg_browser_history';
   static const _kConfirmCrossSite = 'cfg_confirm_cross_site';
   static const _kConfirmExitCleanup = 'cfg_confirm_exit_cleanup';
+  static const _kClipboardLinkDetection = 'cfg_clipboard_link_detection';
   static const _kBlockWebRtc = 'cfg_block_webrtc';
   static const _kAppLock = 'cfg_app_lock';
   static const _kProxyMode = 'cfg_proxy_mode';
@@ -136,6 +137,13 @@ class AppSettingsStore {
 
   Future<void> saveConfirmExitCleanup(bool value) =>
       _prefs.setBool(_kConfirmExitCleanup, value);
+
+  /// 前台自动识别剪贴板视频链接，默认开启；只在 App resumed 时读取。
+  bool loadClipboardLinkDetection() =>
+      _prefs.getBool(_kClipboardLinkDetection) ?? true;
+
+  Future<void> saveClipboardLinkDetection(bool value) =>
+      _prefs.setBool(_kClipboardLinkDetection, value);
 
   /// 防 WebRTC 泄露 IP，默认开启。
   bool loadBlockWebRtc() => _prefs.getBool(_kBlockWebRtc) ?? true;

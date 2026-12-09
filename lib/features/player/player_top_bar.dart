@@ -12,6 +12,7 @@ class PlayerTopBar extends StatelessWidget {
     required this.onBack,
     required this.onOpenExternal,
     required this.onShare,
+    this.onShowInfo,
   });
 
   final String title;
@@ -19,6 +20,7 @@ class PlayerTopBar extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onOpenExternal;
   final VoidCallback onShare;
+  final VoidCallback? onShowInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +42,12 @@ class PlayerTopBar extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
+        if (onShowInfo != null)
+          PlayerIconButton(
+            tooltip: '画面与解码信息',
+            onPressed: onShowInfo!,
+            child: const AppIcon(AppIconKind.info, color: Colors.white),
+          ),
         if (showActions) ...[
           PlayerIconButton(
             tooltip: '外部打开',

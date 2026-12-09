@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:litedl/core/models/audio_track_option.dart';
 import 'package:litedl/core/models/engine_aux_models.dart';
+import 'package:litedl/core/models/subtitle_track_option.dart';
 
 export 'package:litedl/core/models/audio_track_option.dart';
 export 'package:litedl/core/models/engine_aux_models.dart';
+export 'package:litedl/core/models/subtitle_track_option.dart';
 
 enum SourceType {
   m3u8('M3U8'),
@@ -77,6 +79,7 @@ class VideoVariant {
     this.estimatedBytes = 0,
     this.audioGroupId = '',
     this.audioTracks = const [],
+    this.subtitleTracks = const [],
     bool? hasSeparateAudio,
   }) : hasSeparateAudio = hasSeparateAudio ?? false;
 
@@ -89,6 +92,7 @@ class VideoVariant {
   final int estimatedBytes;
   final String audioGroupId;
   final List<AudioTrackOption> audioTracks;
+  final List<SubtitleTrackOption> subtitleTracks;
   final bool hasSeparateAudio;
 
   bool get effectiveHasSeparateAudio => hasSeparateAudio || audioTracks.isNotEmpty;
@@ -102,6 +106,12 @@ class VideoVariant {
         .map((e) => AudioTrackOption.fromMap(Map<String, dynamic>.from(e)))
         .where((t) => t.url.trim().isNotEmpty)
         .toList();
+    final rawSubtitleTracks = map['subtitleTracks'] as List<dynamic>? ?? const [];
+    final subtitleTracks = rawSubtitleTracks
+        .whereType<Map<Object?, Object?>>()
+        .map((e) => SubtitleTrackOption.fromMap(Map<String, dynamic>.from(e)))
+        .where((track) => track.url.trim().isNotEmpty)
+        .toList();
     return VideoVariant(
       url: map['url'] as String? ?? '',
       qualityLabel: map['qualityLabel'] as String? ?? '默认画质',
@@ -112,6 +122,7 @@ class VideoVariant {
       estimatedBytes: (map['estimatedBytes'] as num?)?.toInt() ?? 0,
       audioGroupId: map['audioGroupId'] as String? ?? '',
       audioTracks: tracks,
+      subtitleTracks: subtitleTracks,
       hasSeparateAudio: map['hasSeparateAudio'] as bool? ?? tracks.isNotEmpty,
     );
   }
@@ -126,6 +137,7 @@ class VideoVariant {
         'estimatedBytes': estimatedBytes,
         'audioGroupId': audioGroupId,
         'audioTracks': audioTracks.map((t) => t.toMap()).toList(),
+        'subtitleTracks': subtitleTracks.map((t) => t.toMap()).toList(),
         'hasSeparateAudio': hasSeparateAudio,
       };
 }

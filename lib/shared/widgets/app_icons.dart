@@ -29,6 +29,7 @@ enum AppIconKind {
   unlock,
   brightness,
   bookmark,
+  info,
 }
 
 class AppIcon extends StatelessWidget {
@@ -363,6 +364,10 @@ class _AppIconPainter extends CustomPainter {
           ..lineTo(6.5 * s, 20.0 * s)
           ..close();
         canvas.drawPath(bm, stroke);
+      case AppIconKind.info:
+        canvas.drawCircle(Offset(12 * s, 12 * s), 9 * s, stroke);
+        canvas.drawCircle(Offset(12 * s, 7.2 * s), 1 * s, fill);
+        canvas.drawLine(Offset(12 * s, 11 * s), Offset(12 * s, 17 * s), stroke);
     }
   }
 

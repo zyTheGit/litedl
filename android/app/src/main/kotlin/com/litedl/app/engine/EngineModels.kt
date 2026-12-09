@@ -50,7 +50,9 @@ data class VideoVariant(
     val height: Int = 0,
     val estimatedBytes: Long = 0L,
     val audioGroupId: String = "",
+    val subtitleGroupId: String = "",
     val audioTracks: List<AudioTrackOption> = emptyList(),
+    val subtitleTracks: List<SubtitleTrack> = emptyList(),
     val hasSeparateAudio: Boolean = audioTracks.isNotEmpty()
 ) {
     val defaultAudioTrack: AudioTrackOption?
@@ -65,10 +67,14 @@ data class VideoVariant(
         put("height", height)
         put("estimatedBytes", estimatedBytes)
         if (audioGroupId.isNotEmpty()) put("audioGroupId", audioGroupId)
+        if (subtitleGroupId.isNotEmpty()) put("subtitleGroupId", subtitleGroupId)
         if (audioTracks.isNotEmpty()) {
             put("audioTracks", AudioTrackOption.listToJsonArray(audioTracks))
         }
         if (hasSeparateAudio) put("hasSeparateAudio", true)
+        if (subtitleTracks.isNotEmpty()) {
+            put("subtitleTracks", SubtitleTrack.listToJsonArray(subtitleTracks))
+        }
     }
 
     fun toMap(): Map<String, Any?> = mapOf(
@@ -80,7 +86,9 @@ data class VideoVariant(
         "height" to height,
         "estimatedBytes" to estimatedBytes,
         "audioGroupId" to audioGroupId,
+        "subtitleGroupId" to subtitleGroupId,
         "audioTracks" to audioTracks.map { it.toMap() },
+        "subtitleTracks" to subtitleTracks.map { it.toMap() },
         "hasSeparateAudio" to hasSeparateAudio
     )
 
@@ -96,7 +104,9 @@ data class VideoVariant(
                 height = obj.optInt("height", 0),
                 estimatedBytes = obj.optLong("estimatedBytes", 0L),
                 audioGroupId = obj.optString("audioGroupId", ""),
+                subtitleGroupId = obj.optString("subtitleGroupId", ""),
                 audioTracks = tracks,
+                subtitleTracks = SubtitleTrack.listFromJsonArray(obj.optJSONArray("subtitleTracks")),
                 hasSeparateAudio = obj.optBoolean("hasSeparateAudio", tracks.isNotEmpty())
             )
         }

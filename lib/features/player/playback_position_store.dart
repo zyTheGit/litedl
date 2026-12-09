@@ -7,6 +7,7 @@ class PlaybackPositionStore {
   PlaybackPositionStore._(this._prefs);
 
   static const _kPositions = 'cfg_playback_positions';
+  static const _kSpeeds = 'cfg_playback_speeds';
   static const int maxEntries = 50;
 
   final SharedPreferences _prefs;
@@ -35,6 +36,44 @@ class PlaybackPositionStore {
     final ms = _readAll()[sourceKey];
     if (ms == null || ms < 5000) return null;
     return Duration(milliseconds: ms);
+  }
+
+  double? loadSpeed(String sourceKey) {
+    if (sourceKey.isEmpty) return null;
+    final raw = _prefs.getString(_kSpeeds);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final speed = (decoded[sourceKey] as num?)?.toDouble();
+      if (speed == null || ![0.5, 1.0, 1.25, 1.5, 2.0].contains(speed)) {
+        return null;
+      }
+      return speed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveSpeed(String sourceKey, double speed) async {
+    if (sourceKey.isEmpty || ![0.5, 1.0, 1.25, 1.5, 2.0].contains(speed)) return;
+    final map = <String, double>{};
+    final raw = _prefs.getString(_kSpeeds);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        for (final entry in decoded.entries) {
+          if (entry.value is num) map[entry.key] = (entry.value as num).toDouble();
+        }
+      } catch (_) {
+        map.clear();
+      }
+    }
+    map.remove(sourceKey);
+    map[sourceKey] = speed;
+    while (map.length > maxEntries) {
+      map.remove(map.keys.first);
+    }
+    await _prefs.setString(_kSpeeds, jsonEncode(map));
   }
 
   Future<void> save(

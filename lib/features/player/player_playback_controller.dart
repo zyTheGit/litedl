@@ -76,6 +76,7 @@ class PlayerPlaybackController extends ChangeNotifier {
   String? _hint;
   double _normalSpeed = 1.0;
   bool _longPressBoosting = false;
+  bool _speedChangedByUser = false;
   PlaybackPositionStore? _positionStore;
 
   static Duration _defaultNow() =>
@@ -110,8 +111,10 @@ class PlayerPlaybackController extends ChangeNotifier {
   }
 
   Future<void> setSpeed(double speed) async {
+    _speedChangedByUser = true;
     _normalSpeed = speed;
     await _guarded(() => _player.setPlaybackSpeed(speed));
+    unawaited(_saveSpeed(speed));
   }
 
   /// 双击控制：播放/暂停切换或相对快进/快退（默认 ±10s）。
@@ -162,16 +165,23 @@ class PlayerPlaybackController extends ChangeNotifier {
     _startPosition = position;
     _quality.armGracePeriod();
     await _initialize(position);
-    if (position == null && !_disposed) {
-      unawaited(_restoreSavedPosition());
+    if (!_disposed) {
+      unawaited(_restoreSavedPosition(restorePosition: position == null));
     }
     unawaited(_quality.load());
   }
 
-  Future<void> _restoreSavedPosition() async {
+  Future<void> _restoreSavedPosition({required bool restorePosition}) async {
     try {
       _positionStore ??= await PlaybackPositionStore.create();
-      final saved = _positionStore?.load(_initialSourceKey);
+      final store = _positionStore!;
+      final savedSpeed = store.loadSpeed(_initialSourceKey);
+      if (savedSpeed != null && !_disposed && !_speedChangedByUser) {
+        _normalSpeed = savedSpeed;
+        await _guarded(() => _player.setPlaybackSpeed(savedSpeed));
+      }
+      if (!restorePosition) return;
+      final saved = store.load(_initialSourceKey);
       if (saved == null || _disposed || !_player.state.value.initialized) return;
       final dur = _player.state.value.duration;
       if (dur > Duration.zero && saved < dur - const Duration(seconds: 5)) {
@@ -182,6 +192,15 @@ class PlayerPlaybackController extends ChangeNotifier {
       }
     } on Object {
       // 测试宿主未初始化 SharedPreferences 时跳过记忆续播
+    }
+  }
+
+  Future<void> _saveSpeed(double speed) async {
+    try {
+      _positionStore ??= await PlaybackPositionStore.create();
+      await _positionStore!.saveSpeed(_initialSourceKey, speed);
+    } on Object {
+      // Playback remains usable when persistent settings are unavailable.
     }
   }
 

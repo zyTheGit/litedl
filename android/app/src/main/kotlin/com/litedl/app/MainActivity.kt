@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.os.StatFs
+import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -31,11 +32,15 @@ class MainActivity : FlutterFragmentActivity() {
         private const val EVENT_CHANNEL = "com.litedl.app/engine/events"
         private const val REQ_POST_NOTIFICATIONS = 4001
         private const val REQ_PICK_SAVE_DIR = 4002
+        private const val REQ_OPEN_TEXT_DOCUMENT = 4003
+        private const val REQ_SAVE_TEXT_DOCUMENT = 4004
     }
 
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var eventListener: ((List<Map<String, Any?>>) -> Unit)? = null
     private var pendingSaveDirResult: MethodChannel.Result? = null
+    private var pendingTextDocumentResult: MethodChannel.Result? = null
+    private var pendingTextDocumentContent: String? = null
     private val appLockHelper by lazy { AppLockHelper(this) }
     private val webViewCacheStore by lazy { WebViewCacheStore(cacheDir, filesDir.parentFile) }
 
@@ -78,6 +83,10 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQ_OPEN_TEXT_DOCUMENT || requestCode == REQ_SAVE_TEXT_DOCUMENT) {
+            handleTextDocumentResult(requestCode, resultCode, data)
+            return
+        }
         if (requestCode != REQ_PICK_SAVE_DIR) {
             super.onActivityResult(requestCode, resultCode, data)
             return
@@ -97,6 +106,79 @@ class MainActivity : FlutterFragmentActivity() {
         } else {
             pending?.success(null)
         }
+    }
+
+    private fun handleTextDocumentResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        val pending = pendingTextDocumentResult
+        val content = pendingTextDocumentContent
+        pendingTextDocumentResult = null
+        pendingTextDocumentContent = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null || pending == null) {
+            pending?.success(null)
+            return
+        }
+        mainScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (requestCode == REQ_OPEN_TEXT_DOCUMENT) {
+                        val text = contentResolver.openInputStream(uri)
+                            ?.bufferedReader(Charsets.UTF_8)
+                            ?.use { it.readText() }
+                            ?: throw IllegalStateException("无法读取所选文件")
+                        val name = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else ""
+                        }.orEmpty()
+                        mapOf("name" to name, "content" to text)
+                    } else {
+                        contentResolver.openOutputStream(uri, "wt")
+                            ?.bufferedWriter(Charsets.UTF_8)
+                            ?.use { it.write(content.orEmpty()) }
+                            ?: throw IllegalStateException("无法写入所选文件")
+                        true
+                    }
+                }
+            }.onSuccess { pending.success(it) }
+                .onFailure { pending.error("TEXT_DOCUMENT_ERROR", it.message ?: "文件操作失败", null) }
+        }
+    }
+
+    private fun launchTextDocumentPicker(
+        save: Boolean,
+        fileName: String?,
+        content: String?,
+        result: MethodChannel.Result
+    ) {
+        pendingTextDocumentResult?.error("TEXT_DOCUMENT_SUPERSEDED", "文件操作被新的请求取代", null)
+        pendingTextDocumentResult = result
+        pendingTextDocumentContent = content
+        val requestCode = if (save) REQ_SAVE_TEXT_DOCUMENT else REQ_OPEN_TEXT_DOCUMENT
+        val intent = Intent(if (save) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            if (save) {
+                type = if (fileName?.endsWith(".json", ignoreCase = true) == true) {
+                    "application/json"
+                } else {
+                    "text/*"
+                }
+                putExtra(Intent.EXTRA_TITLE, fileName ?: "LiteDL-export.txt")
+            } else {
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/*"))
+            }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+        runCatching { startActivityForResult(intent, requestCode) }
+            .onFailure {
+                pendingTextDocumentResult = null
+                pendingTextDocumentContent = null
+                result.error("TEXT_DOCUMENT_UNAVAILABLE", it.message ?: "无法打开文件选择器", null)
+            }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -133,6 +215,9 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onDestroy() {
         eventListener?.let { DownloadEngine.getInstance(applicationContext).unregisterListener(it) }
         eventListener = null
+        pendingTextDocumentResult?.error("ACTIVITY_DESTROYED", "文件操作已中断", null)
+        pendingTextDocumentResult = null
+        pendingTextDocumentContent = null
         // 页面销毁时结束未完成的验证回调，避免 Dart Future 永久挂起。
         appLockHelper.settle(false)
         mainScope.cancel()
@@ -186,6 +271,15 @@ class MainActivity : FlutterFragmentActivity() {
         result: MethodChannel.Result
     ) {
         mainScope.launch {
+            if (call.method == "openTextDocument" || call.method == "saveTextDocument") {
+                launchTextDocumentPicker(
+                    save = call.method == "saveTextDocument",
+                    fileName = call.argument<String>("fileName"),
+                    content = call.argument<String>("content"),
+                    result = result
+                )
+                return@launch
+            }
             // SAF 目录选择需等待用户操作，单独处理（完成后回调 result）
             if (call.method == "pickSaveDirectory") {
                 // 防重入：先结清上一个未完成回调，避免其 Dart Future 永久挂起。

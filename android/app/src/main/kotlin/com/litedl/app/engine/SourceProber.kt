@@ -115,7 +115,12 @@ class SourceProber(
         val suggestedName = sanitizeBaseName(extractFileNameFromUrl(finalUrl))
 
         if (isMasterPlaylist(text)) {
-            val variants = parseMasterVariants(finalUrl, text, preferH265)
+            val subtitleTracks = HlsSubtitleParser.parseSubtitles(finalUrl, text)
+            val variants = parseMasterVariants(finalUrl, text, preferH265).map { variant ->
+                variant.copy(
+                    subtitleTracks = subtitleTracks.filter { it.groupId == variant.subtitleGroupId }
+                )
+            }
             if (variants.isEmpty()) throw IOException("HLS 主清单中没有可用码流")
             val firstVariant = variants.firstOrNull()
             var isLive = false

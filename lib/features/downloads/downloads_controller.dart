@@ -12,6 +12,18 @@ import 'package:litedl/features/browser/browser_proxy_bridge.dart';
 import 'package:litedl/features/downloads/downloads_diff_utils.dart';
 
 class DownloadsController extends ChangeNotifier {
+  static const _adBlockPresetKeywords = <String>[
+    'doubleclick.net',
+    'googlesyndication.com',
+    'adservice.google.com',
+    'adserver',
+    'adnetwork',
+    '/ads/',
+    '/advert/',
+    'popunder',
+    'preroll',
+    'bannerad',
+  ];
   DownloadsController({
     required this.gateway,
     required this.settingsStore,
@@ -24,6 +36,7 @@ class DownloadsController extends ChangeNotifier {
     _confirmCrossSiteNavigation =
         settingsStore.loadConfirmCrossSiteNavigation();
     _confirmExitCleanup = settingsStore.loadConfirmExitCleanup();
+    _clipboardLinkDetection = settingsStore.loadClipboardLinkDetection();
     _blockWebRtc = settingsStore.loadBlockWebRtc();
     _appLockEnabled = settingsStore.loadAppLock();
     _proxyConfig = settingsStore.loadProxyConfig();
@@ -55,6 +68,7 @@ class DownloadsController extends ChangeNotifier {
   late List<FilterRule> _whitelist;
   late bool _confirmCrossSiteNavigation;
   late bool _confirmExitCleanup;
+  late bool _clipboardLinkDetection;
   int _browserCacheBytes = 0;
   bool _browserCacheDirty = false;
   late bool _blockWebRtc;
@@ -83,6 +97,7 @@ class DownloadsController extends ChangeNotifier {
   /// 嗅探页跳转到其它站点前是否弹框确认（默认开启）。
   bool get confirmCrossSiteNavigation => _confirmCrossSiteNavigation;
   bool get confirmExitCleanup => _confirmExitCleanup;
+  bool get clipboardLinkDetection => _clipboardLinkDetection;
   bool get hasBrowserCleanupData =>
       browserHistory.length > 0 || _browserCacheBytes > 0 || _browserCacheDirty;
   bool get blockWebRtc => _blockWebRtc;
@@ -390,6 +405,13 @@ class DownloadsController extends ChangeNotifier {
     await settingsStore.saveConfirmExitCleanup(value);
   }
 
+  Future<void> setClipboardLinkDetection(bool value) async {
+    if (value == _clipboardLinkDetection) return;
+    _clipboardLinkDetection = value;
+    notifyListeners();
+    await settingsStore.saveClipboardLinkDetection(value);
+  }
+
   /// 清空浏览记录（设置页入口）；没有内容可清时不触发重建。
   Future<void> clearBrowserHistory() async {
     if (browserHistory.clear()) notifyListeners();
@@ -444,6 +466,39 @@ class DownloadsController extends ChangeNotifier {
     }
     _filterRulesVersion.value++;
     notifyListeners();
+  }
+
+  Future<void> replaceFilterRules({
+    required List<FilterRule> blacklist,
+    required List<FilterRule> whitelist,
+  }) async {
+    _blacklist = blacklist;
+    _whitelist = whitelist;
+    await settingsStore.saveBlacklist(blacklist);
+    await settingsStore.saveWhitelist(whitelist);
+    _filterRulesVersion.value++;
+    notifyListeners();
+  }
+
+  Future<int> addAdvertisingRulePreset() async {
+    final existing = _blacklist.map((rule) => rule.keyword.toLowerCase()).toSet();
+    final next = List<FilterRule>.from(_blacklist);
+    var added = 0;
+    for (final keyword in _adBlockPresetKeywords) {
+      if (!existing.add(keyword.toLowerCase())) continue;
+      next.add(FilterRule(
+        id: 'b_${DateTime.now().microsecondsSinceEpoch}_$added',
+        keyword: keyword,
+        enabled: true,
+      ));
+      added++;
+    }
+    if (added == 0) return 0;
+    _blacklist = next;
+    await settingsStore.saveBlacklist(next);
+    _filterRulesVersion.value++;
+    notifyListeners();
+    return added;
   }
 
   Future<void> refreshSystemStatus() async {

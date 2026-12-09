@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:litedl/features/browser/browser_cache_cleaner.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/settings/download_settings_section.dart';
+import 'package:litedl/features/settings/filter_rules_transfer_actions.dart';
 import 'package:litedl/features/settings/network_settings_section.dart';
 import 'package:litedl/features/settings/settings_anchor_bar.dart';
 import 'package:litedl/features/settings/sniff_settings_section.dart';
@@ -244,6 +245,9 @@ class _SettingsPageState extends State<SettingsPage>
                         cacheRefreshToken: _cacheRefreshToken,
                         confirmExitCleanup: ctrl.confirmExitCleanup,
                         onConfirmExitCleanupChanged: ctrl.setConfirmExitCleanup,
+                        clipboardLinkDetection: ctrl.clipboardLinkDetection,
+                        onClipboardLinkDetectionChanged:
+                            ctrl.setClipboardLinkDetection,
                         onClearBrowserData: () async {
                           await clearBrowserCache();
                           await ctrl.clearBrowserHistory();
@@ -252,6 +256,10 @@ class _SettingsPageState extends State<SettingsPage>
                         onClearCookies: clearBrowserCookiesAndSiteData,
                         searchEngine: ctrl.searchEngine,
                         onSearchEngineChanged: ctrl.updateSearchEngine,
+                        onExportRules: () => exportFilterRules(context, ctrl),
+                        onImportRules: () => importFilterRules(context, ctrl),
+                        onLoadAdPreset: () =>
+                            loadAdvertisingRulePreset(context, ctrl),
                       ),
                     ),
                     const SizedBox(height: 16),

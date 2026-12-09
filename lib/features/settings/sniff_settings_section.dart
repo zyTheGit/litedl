@@ -6,6 +6,7 @@ import 'package:litedl/features/settings/filter_rule_section.dart';
 import 'package:litedl/features/settings/search_engine_row.dart';
 import 'package:litedl/features/settings/settings_group.dart';
 import 'package:litedl/features/settings/storage_maintenance_section.dart';
+import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
 
 /// 设置页「嗅探」板块：黑/白名单规则、跨站跳转二次确认与浏览数据清理。
@@ -26,8 +27,13 @@ class SniffSettingsSection extends StatefulWidget {
     this.cacheRefreshToken = 0,
     this.confirmExitCleanup = true,
     this.onConfirmExitCleanupChanged,
+    this.clipboardLinkDetection = true,
+    this.onClipboardLinkDetectionChanged,
     this.searchEngine = const SearchEngineConfig(),
     this.onSearchEngineChanged,
+    this.onExportRules,
+    this.onImportRules,
+    this.onLoadAdPreset,
   });
 
   final List<FilterRule> blacklist;
@@ -44,8 +50,13 @@ class SniffSettingsSection extends StatefulWidget {
   final int cacheRefreshToken;
   final bool confirmExitCleanup;
   final ValueChanged<bool>? onConfirmExitCleanupChanged;
+  final bool clipboardLinkDetection;
+  final ValueChanged<bool>? onClipboardLinkDetectionChanged;
   final SearchEngineConfig searchEngine;
   final ValueChanged<SearchEngineConfig>? onSearchEngineChanged;
+  final Future<void> Function()? onExportRules;
+  final Future<void> Function()? onImportRules;
+  final Future<void> Function()? onLoadAdPreset;
 
   @override
   State<SniffSettingsSection> createState() => _SniffSettingsSectionState();
@@ -102,6 +113,14 @@ class _SniffSettingsSectionState extends State<SniffSettingsSection> {
           onToggle: (id) => widget.onToggleRule(false, id),
           onDelete: (id) => widget.onRemoveRule(false, id),
         ),
+        if (widget.onExportRules != null &&
+            widget.onImportRules != null &&
+            widget.onLoadAdPreset != null)
+          _FilterRuleActions(
+            onExport: widget.onExportRules!,
+            onImport: widget.onImportRules!,
+            onPreset: widget.onLoadAdPreset!,
+          ),
         SettingsSwitchRow(
           title: '跨站跳转二次确认',
           subtitle: '跳转域名与当前页面不一致时先询问；关闭后直接跳转',
@@ -121,6 +140,14 @@ class _SniffSettingsSectionState extends State<SniffSettingsSection> {
             value: widget.confirmExitCleanup,
             onChanged: widget.onConfirmExitCleanupChanged!,
           ),
+        if (widget.onClipboardLinkDetectionChanged != null)
+          SettingsSwitchRow(
+            key: const Key('clipboardLinkDetectionRow'),
+            title: '识别剪贴板视频链接',
+            subtitle: '回到前台时检查 .m3u8 / .mp4 / .mkv；应用锁开启时停用',
+            value: widget.clipboardLinkDetection,
+            onChanged: widget.onClipboardLinkDetectionChanged!,
+          ),
         StorageMaintenanceSection(
           historyCount: widget.historyCount,
           loadCacheBytes: widget.loadCacheBytes,
@@ -131,4 +158,51 @@ class _SniffSettingsSectionState extends State<SniffSettingsSection> {
       ],
     );
   }
+}
+
+class _FilterRuleActions extends StatelessWidget {
+  const _FilterRuleActions({
+    required this.onExport,
+    required this.onImport,
+    required this.onPreset,
+  });
+
+  final Future<void> Function() onExport;
+  final Future<void> Function() onImport;
+  final Future<void> Function() onPreset;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          _actionButton('导出 JSON', onExport, colors),
+          _actionButton('导入 JSON', onImport, colors),
+          _actionButton('广告屏蔽预设', onPreset, colors),
+        ],
+      ),
+    );
+  }
+
+  Widget _actionButton(
+    String label,
+    Future<void> Function() onPressed,
+    AppColors colors,
+  ) =>
+      SizedBox(
+        height: 44,
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: colors.textPrimary,
+            side: BorderSide(color: colors.borderHairline),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
+          child: Text(label, maxLines: 1, softWrap: false),
+        ),
+      );
 }

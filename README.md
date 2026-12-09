@@ -44,3 +44,14 @@
 
 - 本地构建、目录结构与发版指南：[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
 - 产品需求文档：[docs/PRD.md](docs/PRD.md)
+
+---
+
+## 开源协议与署名
+
+Copyright 2026 zyTheGit
+
+本项目基于 [Apache License 2.0 (Apache-2.0)](LICENSE) 开源：
+
+- 任何个人或组织可自由使用、修改、分发或用于商业用途；
+- 再分发或改造本软件及其衍生版本时，**必须保留原作者（zyTheGit）版权声明与 [NOTICE](NOTICE) 归属文件**，并在**修改过的文件中注明变更说明**（详见 [LICENSE](LICENSE)）。

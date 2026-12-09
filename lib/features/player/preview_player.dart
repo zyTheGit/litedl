@@ -15,6 +15,8 @@ class PreviewPlayerValue {
     this.volume = 1.0,
     this.playbackSpeed = 1.0,
     this.aspectRatio = 16 / 9,
+    this.videoWidth = 0,
+    this.videoHeight = 0,
     this.isBuffering = false,
     this.error,
   });
@@ -26,6 +28,8 @@ class PreviewPlayerValue {
   final double volume;
   final double playbackSpeed;
   final double aspectRatio;
+  final double videoWidth;
+  final double videoHeight;
 
   /// 网络流缓冲中（用于画质自适应降级判断）。
   final bool isBuffering;
@@ -41,6 +45,8 @@ class PreviewPlayerValue {
     double? volume,
     double? playbackSpeed,
     double? aspectRatio,
+    double? videoWidth,
+    double? videoHeight,
     bool? isBuffering,
     String? error,
   }) {
@@ -52,6 +58,8 @@ class PreviewPlayerValue {
       volume: volume ?? this.volume,
       playbackSpeed: playbackSpeed ?? this.playbackSpeed,
       aspectRatio: aspectRatio ?? this.aspectRatio,
+      videoWidth: videoWidth ?? this.videoWidth,
+      videoHeight: videoHeight ?? this.videoHeight,
       isBuffering: isBuffering ?? this.isBuffering,
       error: error ?? this.error,
     );
@@ -175,6 +183,8 @@ class VpcPreviewPlayer implements PreviewPlayer {
       volume: v.volume,
       playbackSpeed: v.playbackSpeed,
       aspectRatio: v.aspectRatio > 0 ? v.aspectRatio : 16 / 9,
+      videoWidth: v.size.width,
+      videoHeight: v.size.height,
       isBuffering: v.isBuffering,
     );
   }
@@ -204,6 +214,8 @@ class VpcPreviewPlayer implements PreviewPlayer {
         volume: c.value.volume,
         playbackSpeed: c.value.playbackSpeed,
         aspectRatio: c.value.aspectRatio > 0 ? c.value.aspectRatio : 16 / 9,
+        videoWidth: c.value.size.width,
+        videoHeight: c.value.size.height,
         isBuffering: c.value.isBuffering,
       );
     } catch (e) {

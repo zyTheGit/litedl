@@ -1,6 +1,8 @@
 package com.litedl.app.engine
 
 import java.net.URI
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * HLS Master Playlist 中的外挂字幕轨描述（RFC 8216 `#EXT-X-MEDIA:TYPE=SUBTITLES`）。
@@ -12,7 +14,45 @@ data class SubtitleTrack(
     val groupId: String = "",
     val isDefault: Boolean = false,
     val autoSelect: Boolean = false
-)
+) {
+    fun toJson(): JSONObject = JSONObject(toMap())
+
+    fun toMap(): Map<String, Any?> = mapOf(
+        "name" to name,
+        "language" to language,
+        "url" to uri,
+        "groupId" to groupId,
+        "isDefault" to isDefault,
+        "autoSelect" to autoSelect
+    )
+
+    companion object {
+        fun listToJsonArray(tracks: List<SubtitleTrack>): JSONArray = JSONArray().apply {
+            tracks.forEach { put(it.toJson()) }
+        }
+
+        fun listFromJsonArray(array: JSONArray?): List<SubtitleTrack> {
+            if (array == null) return emptyList()
+            return buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val url = item.optString("url", "")
+                    if (url.isBlank()) continue
+                    add(
+                        SubtitleTrack(
+                            name = item.optString("name", ""),
+                            language = item.optString("language", ""),
+                            uri = url,
+                            groupId = item.optString("groupId", ""),
+                            isDefault = item.optBoolean("isDefault", false),
+                            autoSelect = item.optBoolean("autoSelect", false)
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
 
 /**
  * 纯 Kotlin HLS 字幕轨解析器（无 Android 框架依赖）。
