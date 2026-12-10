@@ -58,6 +58,7 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
   Animation<double>? _routeAnim;
   bool _initStarted = false;
   bool _closing = false;
+  bool _inFullscreen = false;
   bool _muted = false;
   bool _keepScreenOn = false;
   double? _dragPositionMs;
@@ -147,7 +148,7 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
     _routeAnim = null;
     _closing = true;
     _player.state.removeListener(_syncKeepScreenOn);
-    unawaited(_player.dispose());
+    if (!_inFullscreen) unawaited(_player.dispose());
     unawaited(_device.setKeepScreenOn(false));
     super.dispose();
   }
@@ -169,8 +170,13 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
 
   Future<void> _openFullscreen() async {
     final startPos = _player.state.value.position;
+    final handoff = _player.state.value.initialized && !_player.state.value.hasError;
     await _player.pause();
     if (!mounted) return;
+    if (handoff) {
+      _player.state.removeListener(_syncKeepScreenOn);
+      setState(() => _inFullscreen = true);
+    }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => VideoPlayerPage(
@@ -181,10 +187,31 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
           initialPosition: startPos,
           autoLandscape: true,
           previewBuilder: widget.builder,
+          initialPlayer: handoff ? _player : null,
+          onPlayerReleased: handoff ? _onFullscreenPlayerReleased : null,
           variantLoader: widget.variantLoader,
         ),
       ),
     );
+  }
+
+  void _onFullscreenPlayerReleased(PreviewPlayer returned) {
+    if (!mounted || _closing) {
+      unawaited(returned.dispose());
+      return;
+    }
+    // dispose() 阶段处于 finalizeTree 锁树期间，延后到本帧结束后再恢复视图与暂停。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _closing) {
+        unawaited(returned.dispose());
+        return;
+      }
+      _player = returned;
+      unawaited(_player.pause());
+      if (_muted) unawaited(_player.setVolume(0));
+      _player.state.addListener(_syncKeepScreenOn);
+      setState(() => _inFullscreen = false);
+    });
   }
 
   String _format(Duration d) => formatDuration(d.inMilliseconds / 1000.0);
@@ -269,7 +296,7 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
                       alignment: Alignment.center,
                       children: [
                         Positioned.fill(
-                          child: _closing
+                          child: (_closing || _inFullscreen)
                               ? const ColoredBox(color: Color(0xFF000000))
                               : _player.buildView(),
                         ),

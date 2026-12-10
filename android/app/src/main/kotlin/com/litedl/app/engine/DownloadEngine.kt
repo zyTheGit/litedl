@@ -107,6 +107,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val liveBytesAccum = ConcurrentHashMap<String, AtomicLong>()
     private val liveTaskSpeeds = ConcurrentHashMap<String, Long>()
+    private val speedEstimator = SpeedEstimator()
     private val listeners = ConcurrentHashMap.newKeySet<(List<Map<String, Any?>>) -> Unit>()
     private val scheduleMutex = Mutex()
 
@@ -114,7 +115,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
     private var snapshotJob: Job? = null
 
     init {
-        // Recover tasks left DOWNLOADING/MERGING from unexpected process death back to QUEUED.
+        // Recover tasks left DOWNLOADING/MERGING from unexpected process death cleanly.
         scope.launch {
             val tasks = db.listTasks()
             TempDirCleaner.pruneOrphanDirs(
@@ -123,9 +124,11 @@ class DownloadEngine private constructor(private val appContext: Context) {
             )
             var recovered = false
             for (task in tasks) {
-                if (task.status == TaskStatus.DOWNLOADING || task.status == TaskStatus.MERGING) {
+                if (task.status == TaskStatus.DOWNLOADING) {
                     db.updateTaskStatus(task.id, TaskStatus.QUEUED)
                     recovered = true
+                } else if (task.status == TaskStatus.MERGING) {
+                    db.updateTaskStatus(task.id, TaskStatus.FAILED, errorMsg = "上次导出意外中断，请点击重试")
                 }
             }
             if (recovered) {
@@ -284,13 +287,12 @@ class DownloadEngine private constructor(private val appContext: Context) {
 
         db.insertTaskWithUnits(task, units)
         schedule()
-        emitSnapshotNow()
-        return (db.getTask(taskId) ?: task).toMap()
+        emitSnapshotNow(); return (db.getTask(taskId) ?: task).toMap()
     }
 
     suspend fun pauseTask(id: String) {
         activeJobs.remove(id)?.cancel()
-        liveTaskSpeeds.remove(id)
+        liveTaskSpeeds.remove(id); speedEstimator.remove(id)
         db.updateTaskStatus(id, TaskStatus.PAUSED)
         schedule()
         emitSnapshotNow()
@@ -301,7 +303,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
         for (task in tasks) {
             if (task.status == TaskStatus.DOWNLOADING || task.status == TaskStatus.QUEUED) {
                 activeJobs.remove(task.id)?.cancel()
-                liveTaskSpeeds.remove(task.id)
+                liveTaskSpeeds.remove(task.id); speedEstimator.remove(task.id)
                 db.updateTaskStatus(task.id, TaskStatus.PAUSED)
             }
         }
@@ -324,8 +326,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
         val task = db.getTask(id) ?: return
         if (task.status == TaskStatus.PAUSED || task.status == TaskStatus.FAILED) {
             db.updateTaskStatus(id, TaskStatus.QUEUED, errorMsg = null)
-            schedule()
-            emitSnapshotNow()
+            schedule(); emitSnapshotNow()
         }
     }
 
@@ -333,27 +334,22 @@ class DownloadEngine private constructor(private val appContext: Context) {
         val task = db.getTask(id) ?: return
         if (task.status == TaskStatus.FAILED || task.status == TaskStatus.PAUSED) {
             db.updateTaskStatus(id, TaskStatus.QUEUED, errorMsg = null)
-            schedule()
-            emitSnapshotNow()
+            schedule(); emitSnapshotNow()
         }
     }
 
     suspend fun prioritizeTask(id: String) {
-        db.prioritizeTask(id)
-        schedule()
-        emitSnapshotNow()
+        db.prioritizeTask(id); schedule(); emitSnapshotNow()
     }
 
     suspend fun reorderTasks(orderedIds: List<String>) {
-        db.reorderTasks(orderedIds)
-        schedule()
-        emitSnapshotNow()
+        db.reorderTasks(orderedIds); schedule(); emitSnapshotNow()
     }
 
     suspend fun deleteTask(id: String, deleteLocalFile: Boolean) {
         val task = db.getTask(id)
         activeJobs.remove(id)?.cancel()
-        liveTaskSpeeds.remove(id)
+        liveTaskSpeeds.remove(id); speedEstimator.remove(id)
         liveBytesAccum.remove(id)
         worker.clearTaskKeys(id)
         db.deleteTask(id)
@@ -416,7 +412,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
         }
 
         activeJobs.remove(id)?.cancel()
-        liveTaskSpeeds.remove(id)
+        liveTaskSpeeds.remove(id); speedEstimator.remove(id)
         liveBytesAccum.remove(id)
         worker.clearTaskKeys(id)
 
@@ -526,7 +522,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
             for (t in allTasks) {
                 if (t.status == TaskStatus.DOWNLOADING) {
                     activeJobs.remove(t.id)?.cancel()
-                    liveTaskSpeeds.remove(t.id)
+                    liveTaskSpeeds.remove(t.id); speedEstimator.remove(t.id)
                     db.updateTaskStatus(t.id, TaskStatus.QUEUED, errorMsg = "等待 Wi-Fi 网络")
                 }
             }
@@ -537,7 +533,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
         val decision = SchedulerPolicy.computeSchedule(allTasks, config.maxConcurrentTasks)
         for (preemptId in decision.toPreempt) {
             activeJobs.remove(preemptId)?.cancel()
-            liveTaskSpeeds.remove(preemptId)
+            liveTaskSpeeds.remove(preemptId); speedEstimator.remove(preemptId)
             db.updateTaskStatus(preemptId, TaskStatus.QUEUED)
         }
         for (startId in decision.toStart) {
@@ -556,6 +552,10 @@ class DownloadEngine private constructor(private val appContext: Context) {
                 runTask(taskId)
             } catch (_: CancellationException) {
                 // Task paused or preempted; preserve checkpoints cleanly.
+            } catch (_: OutOfMemoryError) {
+                if (self != null && activeJobs[taskId] === self) {
+                    db.updateTaskStatus(taskId, TaskStatus.FAILED, errorMsg = "内存不足，下载或导出中断，请重试")
+                }
             } catch (e: Exception) {
                 if (self != null && activeJobs[taskId] === self) {
                     db.updateTaskStatus(taskId, TaskStatus.FAILED, errorMsg = e.message ?: "下载失败")
@@ -565,7 +565,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
                 // 旧协程可能晚于新协程结束，无条件清表会把新任务摘出 activeJobs，
                 // 导致继续下载但速率恒为 0，还会被 schedule 重复排一次。
                 if (self != null && activeJobs.remove(taskId, self)) {
-                    liveTaskSpeeds.remove(taskId)
+                    liveTaskSpeeds.remove(taskId); speedEstimator.remove(taskId)
                     liveBytesAccum.remove(taskId)
                     worker.clearTaskKeys(taskId)
                     schedule()
@@ -580,8 +580,8 @@ class DownloadEngine private constructor(private val appContext: Context) {
     private suspend fun runTask(taskId: String) {
         val task = db.getTask(taskId) ?: return
         val headers = JsonHeaders.fromJsonString(task.headersJson)
-        val tempDir = taskTempDir(taskId).apply { mkdirs() }
-        val units = db.getUnits(taskId)
+        val tempDir = taskTempDir(taskId)
+        val units = TaskTempReconciler.reconcileBeforeRun(task, db.getUnits(taskId), tempDir, headers, db, unitBuilder)
         // Semaphore acquisition is FIFO. Submit M3U8 units in playlist order so the
         // earliest playable media reaches disk first when thread slots are limited.
         val pending = units.filter { it.status != UnitStatus.DONE }
@@ -690,7 +690,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
                     outputPath = outcome.outputPath
                 )
                 if (config.completionVibration || config.completionSound) {
-                    DownloadCompletionNotifier.notify(appContext, refreshedTask.name, config)
+                    runCatching { DownloadCompletionNotifier.notify(appContext, refreshedTask.name, config) }
                 }
             }
             is RemuxOutcome.Failure -> {
@@ -725,19 +725,18 @@ class DownloadEngine private constructor(private val appContext: Context) {
                     continue
                 }
                 idleSynced = false
-                updateLiveSpeeds(intervalMs = 300L); emitSnapshotNow(); syncForegroundService()
+                updateLiveSpeeds(); emitSnapshotNow(); syncForegroundService()
             }
         }
     }
 
-    private fun updateLiveSpeeds(intervalMs: Long) {
+    private fun updateLiveSpeeds() {
         for ((taskId, accum) in liveBytesAccum) {
             val delta = accum.getAndSet(0L)
             if (activeJobs.containsKey(taskId)) {
-                val bps = (delta * 1000L) / intervalMs.coerceAtLeast(1L)
-                liveTaskSpeeds[taskId] = bps
+                liveTaskSpeeds[taskId] = speedEstimator.recordAndCompute(taskId, delta)
             } else {
-                liveTaskSpeeds.remove(taskId)
+                liveTaskSpeeds.remove(taskId); speedEstimator.remove(taskId)
             }
         }
     }

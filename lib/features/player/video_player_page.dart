@@ -41,6 +41,8 @@ class VideoPlayerPage extends StatefulWidget {
     this.onOpenExternal,
     this.onShareFile,
     this.previewBuilder,
+    this.initialPlayer,
+    this.onPlayerReleased,
     this.variants = const [],
     this.variantLoader,
     this.seekGracePeriod = const Duration(seconds: 4),
@@ -77,6 +79,8 @@ class VideoPlayerPage extends StatefulWidget {
 
   /// 测试注入用播放器构建器；为空使用官方 video_player。
   final PreviewPlayerBuilder? previewBuilder;
+  final PreviewPlayer? initialPlayer;
+  final void Function(PreviewPlayer player)? onPlayerReleased;
 
   /// 已探测的多码率变体；≥2 档时底栏出现画质入口。
   final List<VideoVariant> variants;
@@ -119,6 +123,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       target: _resolveTarget(),
       headers: widget.headers,
       device: _device,
+      initialPlayer: widget.initialPlayer,
+      onPlayerReleased: widget.onPlayerReleased,
       variants: widget.variants,
       variantLoader: widget.variantLoader,
       seekGracePeriod: widget.seekGracePeriod,
@@ -148,6 +154,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   void _onControllerChanged() {
     if (mounted) setState(() {});
   }
+  Future<void> _retry() async { await _controller.retry(); _scheduleAutoHide(); }
 
   Future<void> _initWithGuard() async {
     await _controller.start(position: widget.initialPosition);
@@ -165,21 +172,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     _scheduleAutoHide();
   }
 
-  Future<void> _retry() async {
-    await _controller.retry();
-    _scheduleAutoHide();
-  }
-
-  void _enterFullscreen() {
-    ScreenOrientationHelper.enterImmersive();
-  }
+  void _enterFullscreen() => ScreenOrientationHelper.enterImmersive();
 
   Future<void> _setLandscape(bool landscape) async {
     if (!mounted) return;
     setState(() => _rotated = landscape);
     await ScreenOrientationHelper.setLandscape(landscape);
   }
-
   Future<void> _toggleOrientation() => _setLandscape(!_rotated);
 
   @override

@@ -135,7 +135,7 @@ object DualTrackMuxPipeline {
             }
             muxer.stop()
         } finally {
-            muxer.release()
+            runCatching { muxer.release() }
         }
     }
 

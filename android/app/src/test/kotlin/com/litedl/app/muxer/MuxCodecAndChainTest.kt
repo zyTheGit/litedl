@@ -154,4 +154,29 @@ class MuxCodecAndChainTest {
         assertEquals(2, csd.csd0.size)
         assertNull(csd.csd1)
     }
+
+    @Test
+    fun `normalizeVideoSampleForMp4 canonicalizes 3-byte start codes including 0x01 NAL header and strips empty or bare chunks`() {
+        // 3-byte start code 00 00 01 followed by 0x01 NAL header must keep 0x01 intact!
+        val threeByteSample = byteArrayOf(
+            0x00, 0x00, 0x01, 0x09, 0xF0.toByte(),
+            0x00, 0x00, 0x01, 0x01, 0x9A.toByte(), 0x88.toByte(),
+            0x00, 0x00, 0x01 // trailing bare start code
+        )
+        val normalized = MuxCodecConfig.normalizeVideoSampleForMp4(
+            threeByteSample,
+            fromLengthPrefixed = false
+        )
+        assertArrayEquals(
+            byteArrayOf(
+                0x00, 0x00, 0x00, 0x01, 0x09, 0xF0.toByte(),
+                0x00, 0x00, 0x00, 0x01, 0x01, 0x9A.toByte(), 0x88.toByte()
+            ),
+            normalized
+        )
+
+        // Bare 00 00 01 or garbage without start codes must return empty so MPEG4Writer is never invoked.
+        assertEquals(0, MuxCodecConfig.normalizeVideoSampleForMp4(byteArrayOf(0x00, 0x00, 0x01), fromLengthPrefixed = false).size)
+        assertEquals(0, MuxCodecConfig.normalizeVideoSampleForMp4(byteArrayOf(0x11, 0x22, 0x33, 0x44), fromLengthPrefixed = false).size)
+    }
 }

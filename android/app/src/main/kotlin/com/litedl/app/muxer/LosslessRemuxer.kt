@@ -93,6 +93,8 @@ class LosslessRemuxer(private val context: Context) {
             }
             // 其余路径成功清理由各自实现完成；失败时统一走外层保留 tempDir
             outcome
+        } catch (_: OutOfMemoryError) {
+            RemuxOutcome.Failure("内存不足，导出失败，请关闭在线试播后重试（临时分片已保留）")
         } catch (e: Exception) {
             RemuxOutcome.Failure("重封装失败：${e.message ?: "未知错误"}（临时分片已保留，可重试或改选 TS 导出）")
         }

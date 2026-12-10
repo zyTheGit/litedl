@@ -25,12 +25,20 @@ internal data class DeferredSample(
  * 3. 样本先 [offer]（返回 true 表示已暂存，不得写 sink）；
  * 4. 就绪后 [markTracksReady] 按到达顺序回放；`finish()` 时用 [releaseAll] 兜底。
  */
-internal class MuxSampleDeferral {
+internal class MuxSampleDeferral(
+    private val maxDeferredBytes: Long = DEFAULT_MAX_DEFERRED_BYTES
+) {
+    companion object {
+        const val DEFAULT_MAX_DEFERRED_BYTES = 8L * 1024L * 1024L
+    }
+
     private val pending = ArrayList<DeferredSample>()
     private var declaredTracks = 0
     private var resolvedTracks = 0
+    private var deferredBytes = 0L
+    private var overflowed = false
 
-    val isReady: Boolean get() = declaredTracks > 0 && resolvedTracks >= declaredTracks
+    val isReady: Boolean get() = overflowed || (declaredTracks > 0 && resolvedTracks >= declaredTracks)
 
     /** 轨道被声明（`ExtractorOutput.track()`）。 */
     fun expectTrack() {
@@ -42,19 +50,28 @@ internal class MuxSampleDeferral {
         resolvedTracks++
     }
 
-    /** 暂存一条样本；就已绪时返回 false，调用方应直接写入 sink。 */
+    /** 暂存一条样本；就绪或超出缓冲上限时返回 false，调用方应直接写入 sink。 */
     fun offer(sample: DeferredSample): Boolean {
         if (isReady) return false
+        if (resolvedTracks > 0 && deferredBytes + sample.data.size > maxDeferredBytes) {
+            overflowed = true
+            return false
+        }
         pending.add(sample)
+        deferredBytes += sample.data.size
         return true
     }
 
     /** 就绪时交出暂存样本（按到达顺序）；未就绪返回空列表。 */
     fun markTracksReady(): List<DeferredSample> {
         if (!isReady) return emptyList()
+        deferredBytes = 0L
         return pending.toList().also { pending.clear() }
     }
 
     /** 收尾兜底：不再等待，全部交出。 */
-    fun releaseAll(): List<DeferredSample> = pending.toList().also { pending.clear() }
+    fun releaseAll(): List<DeferredSample> {
+        deferredBytes = 0L
+        return pending.toList().also { pending.clear() }
+    }
 }

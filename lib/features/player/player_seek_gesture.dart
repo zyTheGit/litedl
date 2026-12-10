@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/utils/formatters.dart';
@@ -34,6 +36,8 @@ class PlayerSwipeSeekLayer extends StatefulWidget {
     this.onVerticalDragStart,
     this.onVerticalDragUpdate,
     this.onVerticalDragEnd,
+    this.verticalEdgeExclusionTop = 48.0,
+    this.verticalEdgeExclusionBottom = 36.0,
     required this.child,
   });
 
@@ -57,6 +61,10 @@ class PlayerSwipeSeekLayer extends StatefulWidget {
   /// 纵向拖动更新：参数为本次 dy（向上为负）与是否左半屏。
   final void Function(double dy, bool leftHalf)? onVerticalDragUpdate;
   final VoidCallback? onVerticalDragEnd;
+
+  /// 顶部/底部系统手势保护区高度（避开状态栏下拉与底部导航手势）。
+  final double verticalEdgeExclusionTop;
+  final double verticalEdgeExclusionBottom;
   final Widget child;
 
   @override
@@ -69,6 +77,9 @@ class _PlayerSwipeSeekLayerState extends State<PlayerSwipeSeekLayer> {
   double _dragDx = 0;
   double _previewMs = 0;
   double _layerWidth = 0;
+  double _layerHeight = 0;
+  double? _verticalDownY;
+  bool _verticalIgnored = false;
   bool _verticalLeft = false;
   double? _tapDownX;
   DateTime? _lastTapAt;
@@ -113,13 +124,41 @@ class _PlayerSwipeSeekLayerState extends State<PlayerSwipeSeekLayer> {
     widget.onLongPressSpeed?.call(false);
   }
 
+  void _onVerticalDown(DragDownDetails details) {
+    _verticalDownY = details.localPosition.dy;
+  }
+
   void _onVerticalStart(DragStartDetails details) {
+    final startY = _verticalDownY ?? details.localPosition.dy;
+    _verticalDownY = null;
+    if (_layerHeight > 0) {
+      final viewPadding = MediaQuery.viewPaddingOf(context);
+      final topZone = math.max(widget.verticalEdgeExclusionTop, viewPadding.top + 16.0)
+          .clamp(0.0, _layerHeight * 0.25);
+      final bottomZone = math.max(widget.verticalEdgeExclusionBottom, viewPadding.bottom + 12.0)
+          .clamp(0.0, _layerHeight * 0.2);
+      if (startY <= topZone || startY >= _layerHeight - bottomZone) {
+        _verticalIgnored = true;
+        return;
+      }
+    }
+    _verticalIgnored = false;
     _verticalLeft = details.localPosition.dx < _layerWidth / 2;
     widget.onVerticalDragStart?.call(_verticalLeft);
   }
 
   void _onVerticalUpdate(DragUpdateDetails details) {
+    if (_verticalIgnored) return;
     widget.onVerticalDragUpdate?.call(details.delta.dy, _verticalLeft);
+  }
+
+  void _onVerticalEnd() {
+    _verticalDownY = null;
+    if (_verticalIgnored) {
+      _verticalIgnored = false;
+      return;
+    }
+    widget.onVerticalDragEnd?.call();
   }
 
   void _onDragStart(DragStartDetails _) {
@@ -174,6 +213,7 @@ class _PlayerSwipeSeekLayerState extends State<PlayerSwipeSeekLayer> {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         _layerWidth = width;
+        _layerHeight = constraints.maxHeight;
         final deltaSec = ((_previewMs - _startPosition.inMilliseconds) / 1000).round();
         final deltaText = deltaSec >= 0 ? '+${deltaSec}s' : '${deltaSec}s';
         return GestureDetector(
@@ -193,10 +233,11 @@ class _PlayerSwipeSeekLayerState extends State<PlayerSwipeSeekLayer> {
           onHorizontalDragCancel: _onDragCancel,
           // 显式注册纵向手势参与竞技场：否则斜向滑动会先满足横向阈值被判成
           // 拖动进度；纵向拖动固定不进 seek，交给亮度/音量回调。
+          onVerticalDragDown: _onVerticalDown,
           onVerticalDragStart: _onVerticalStart,
           onVerticalDragUpdate: _onVerticalUpdate,
-          onVerticalDragEnd: (_) => widget.onVerticalDragEnd?.call(),
-          onVerticalDragCancel: () => widget.onVerticalDragEnd?.call(),
+          onVerticalDragEnd: (_) => _onVerticalEnd(),
+          onVerticalDragCancel: _onVerticalEnd,
           child: Stack(
             fit: StackFit.expand,
             children: [

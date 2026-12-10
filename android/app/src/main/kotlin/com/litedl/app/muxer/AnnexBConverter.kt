@@ -72,6 +72,19 @@ object AnnexBConverter {
         return -1
     }
 
+    private fun startCodeLength(data: ByteArray, pos: Int): Int {
+        return if (pos + 3 < data.size &&
+            data[pos].toInt() == 0 &&
+            data[pos + 1].toInt() == 0 &&
+            data[pos + 2].toInt() == 0 &&
+            data[pos + 3].toInt() == 1
+        ) {
+            4
+        } else {
+            3
+        }
+    }
+
     /**
      * 遍历 [data] 中每个完整 NAL（下一个起始码处截断，最后一个 NAL 延伸到末尾）。
      *
@@ -86,17 +99,37 @@ object AnnexBConverter {
         var pos = findStartCode(data, 0)
         while (pos >= 0) {
             starts.add(pos)
-            pos = findStartCode(data, pos + 4)
+            pos = findStartCode(data, pos + startCodeLength(data, pos))
         }
         for (k in starts.indices) {
             val s = starts[k]
-            val markerLen = if (s + 4 <= data.size && data[s + 3].toInt() == 1) 4 else 3
+            val markerLen = startCodeLength(data, s)
             val nalOff = s + markerLen
             val end = if (k + 1 < starts.size) starts[k + 1] else data.size
             if (end > nalOff) {
                 block(data[nalOff].toInt() and 0xFF, nalOff, end - nalOff)
             }
         }
+    }
+
+    /**
+     * 将 Annex-B 样本规范化为严格的 4 字节起始码格式（`00 00 00 01` + 非空 NAL）。
+     * 过滤空起始码、孤立短包或无起始码脏数据，防止 Android `MPEG4Writer` 在
+     * `addMultipleLengthPrefixedSamples_l` 中减法下溢触发 `FORTIFY: write` SIGABRT。
+     */
+    fun canonicalizeAnnexB4(data: ByteArray): ByteArray {
+        if (data.size < 4) return ByteArray(0)
+        val out = ByteArrayOutputStream(data.size + 16)
+        forEachNal(data) { _, off, len ->
+            if (len > 0) {
+                out.write(0)
+                out.write(0)
+                out.write(0)
+                out.write(1)
+                out.write(data, off, len)
+            }
+        }
+        return out.toByteArray()
     }
 
     /** H.264 NAL type（低 5 位）。 */

@@ -303,6 +303,69 @@ class TaskDatabase(context: Context) : SQLiteOpenHelper(
     }
 
     @Synchronized
+    fun replaceTaskUnits(taskId: String, newUnits: List<DownloadUnitRecord>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val cv = ContentValues().apply {
+                put("downloaded_bytes", 0L)
+                put("total_units", newUnits.size)
+                put("completed_units", 0)
+                put("updated_at", System.currentTimeMillis())
+            }
+            db.update(TABLE_TASKS, cv, "id = ?", arrayOf(taskId))
+            db.delete(TABLE_UNITS, "task_id = ?", arrayOf(taskId))
+            for (unit in newUnits) {
+                db.insertOrThrow(TABLE_UNITS, null, unitToContentValues(unit))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
+    fun resetUnitsToPending(
+        taskId: String,
+        unitIndices: Collection<Int>?,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        completedUnits: Int,
+        totalUnits: Int
+    ) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val unitCv = ContentValues().apply {
+                put("status", UnitStatus.PENDING.name)
+                put("downloaded_offset", 0L)
+                put("retry_count", 0)
+            }
+            if (unitIndices == null) {
+                db.update(TABLE_UNITS, unitCv, "task_id = ?", arrayOf(taskId))
+            } else {
+                for (index in unitIndices) {
+                    db.update(
+                        TABLE_UNITS,
+                        unitCv,
+                        "task_id = ? AND unit_index = ?",
+                        arrayOf(taskId, index.toString())
+                    )
+                }
+            }
+            db.update(
+                TABLE_TASKS,
+                taskProgressValues(downloadedBytes, totalBytes, completedUnits, totalUnits),
+                "id = ?",
+                arrayOf(taskId)
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
     fun replaceTaskVariant(
         taskId: String,
         selectedVariantUrl: String,

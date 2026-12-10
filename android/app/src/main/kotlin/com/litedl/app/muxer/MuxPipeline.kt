@@ -10,6 +10,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.extractor.DefaultExtractorInput
+import androidx.media3.extractor.DiscardingTrackOutput
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.PositionHolder
@@ -55,9 +56,7 @@ object MuxPipeline {
         try {
             demux(input, sink)
             sink.finish()
-        } finally {
-            muxer.release()
-        }
+        } finally { runCatching { muxer.release() } }
     }
 
     /** MKV 输出：Media3 → 纯 Kotlin SimpleMkvMuxer（avcC/hvcC + 4 字节长度前缀 + Cues）。 */
@@ -67,9 +66,7 @@ object MuxPipeline {
         try {
             demux(input, sink)
             sink.finish()
-        } finally {
-            output.close()
-        }
+        } finally { output.close() }
     }
 
     private fun demux(input: MuxInput, sink: DemuxSink) {
@@ -84,12 +81,13 @@ object MuxPipeline {
         val reader = input.openReader()
         try {
             val session = object : ExtractorOutput {
-                override fun track(id: Int, type: Int): TrackOutput {
-                    sink.onTrackDeclared()
-                    val t = SinkTrackOutput(sink)
-                    trackOutputs.add(t)
-                    return t
-                }
+        override fun track(id: Int, type: Int): TrackOutput {
+            if (type != C.TRACK_TYPE_VIDEO && type != C.TRACK_TYPE_AUDIO &&
+                type != C.TRACK_TYPE_UNKNOWN && type != C.TRACK_TYPE_DEFAULT
+            ) return DiscardingTrackOutput()
+            sink.onTrackDeclared()
+            return SinkTrackOutput(sink).also { trackOutputs.add(it) }
+        }
 
                 override fun endTracks() = sink.onTracksReady()
                 override fun seekMap(seekMap: SeekMap) = Unit
@@ -146,25 +144,19 @@ object MuxPipeline {
             formatResolved = true
             mimeType = format.sampleMimeType
             muxTrackId = sink.onFormat(format)
+            if (muxTrackId < 0) window.reset()
         }
 
-        override fun sampleData(
-            data: ParsableByteArray,
-            length: Int,
-            sampleDataPart: Int
-        ) {
+        override fun sampleData(data: ParsableByteArray, length: Int, sampleDataPart: Int) {
             if (sampleDataPart != TrackOutput.SAMPLE_DATA_PART_MAIN || length <= 0) return
+            if (formatResolved && muxTrackId < 0) { data.skipBytes(length); return }
             window.append(data.data, data.position, length)
             data.skipBytes(length)
         }
 
-        override fun sampleData(
-            input: DataReader,
-            length: Int,
-            allowEndOfInput: Boolean,
-            sampleDataPart: Int
-        ): Int {
+        override fun sampleData(input: DataReader, length: Int, allowEndOfInput: Boolean, sampleDataPart: Int): Int {
             if (sampleDataPart != TrackOutput.SAMPLE_DATA_PART_MAIN || length <= 0) return 0
+            val drop = formatResolved && muxTrackId < 0
             var total = 0
             while (total < length) {
                 val n = try {
@@ -173,7 +165,7 @@ object MuxPipeline {
                     C.RESULT_END_OF_INPUT
                 }
                 if (n <= 0) break
-                window.append(readChunk, 0, n)
+                if (!drop) window.append(readChunk, 0, n)
                 total += n
             }
             return total

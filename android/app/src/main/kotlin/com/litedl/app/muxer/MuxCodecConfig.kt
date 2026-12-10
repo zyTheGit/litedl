@@ -101,7 +101,7 @@ object MuxCodecConfig {
     ): ByteArray {
         // 来自 MKV/fMP4 的样本恒为 4 字节长度前缀；不能用 isAnnexB 猜，
         // 否则首 NAL 长度为 256..511 字节（前缀 00 00 01 XX）会被误判成 3 字节起始码。
-        if (!fromLengthPrefixed) return data
+        if (!fromLengthPrefixed) return AnnexBConverter.canonicalizeAnnexB4(data)
         return AnnexBConverter.lengthPrefixedToAnnexB(data)
     }
 
@@ -183,7 +183,12 @@ object MuxCodecConfig {
             if (nal.isEmpty()) continue
             val start = AnnexBConverter.findStartCode(nal, 0)
             val payload = if (start >= 0) {
-                val markerLen = if (start + 4 <= nal.size && nal[start + 3].toInt() == 1) 4 else 3
+                val markerLen = if (start + 3 < nal.size &&
+                    nal[start].toInt() == 0 &&
+                    nal[start + 1].toInt() == 0 &&
+                    nal[start + 2].toInt() == 0 &&
+                    nal[start + 3].toInt() == 1
+                ) 4 else 3
                 nal.copyOfRange(start + markerLen, nal.size)
             } else {
                 nal

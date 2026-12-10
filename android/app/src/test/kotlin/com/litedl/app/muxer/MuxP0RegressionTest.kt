@@ -174,6 +174,19 @@ class MuxP0RegressionTest {
         assertEquals(1, stuck.releaseAll().size)
     }
 
+    @Test
+    fun `deferralOverflowsCleanlyAtByteCapWhenUnresolvedTrackHangs`() {
+        val d = MuxSampleDeferral(maxDeferredBytes = 100L)
+        d.expectTrack()
+        d.expectTrack()
+        d.onFormatResolved() // 仅 1 条轨道定轨，另一条（如幽灵字幕/元数据轨）始终无 format()
+
+        assertTrue(d.offer(DeferredSample(0, ByteArray(60), 0L, true)))
+        assertFalse("超过 100B 上限时必须触发溢出保护，防止全片堆内存 OOM", d.offer(DeferredSample(0, ByteArray(60), 10L, false)))
+        assertTrue(d.isReady)
+        assertEquals(1, d.markTracksReady().size)
+    }
+
     // ---------------- helpers ----------------
 
     private fun indexOf(haystack: ByteArray, needle: ByteArray, from: Int): Int {

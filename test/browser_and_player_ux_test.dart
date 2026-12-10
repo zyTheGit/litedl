@@ -331,7 +331,7 @@ void main() {
 
     expect(find.byType(VideoPlayerPage), findsOneWidget);
     expect(find.text('片花预览'), findsOneWidget);
-    expect(targets.length, 2);
+    expect(targets.length, 1);
     expect(targets.last, isA<NetworkTarget>());
     expect(capturedHeaders.last['Referer'], 'https://page.test/');
   });

@@ -26,6 +26,8 @@ class PlayerPlaybackController extends ChangeNotifier {
     Duration downgradeCooldown = const Duration(seconds: 30),
     Duration seekGracePeriod = const Duration(seconds: 4),
     Duration Function()? now,
+    PreviewPlayer? initialPlayer,
+    this.onPlayerReleased,
   }) : _target = target {
     final sourceKey = switch (target) {
       NetworkTarget(:final url) => url,
@@ -54,13 +56,15 @@ class PlayerPlaybackController extends ChangeNotifier {
         if (!_disposed) notifyListeners();
       },
     );
-    _player = _create(target);
+    _player = initialPlayer ?? _create(target);
+    _state.value = _player.state.value;
     _player.state.addListener(_handleState);
   }
 
   final PreviewPlayerBuilder _builder;
   final Map<String, String> headers;
   final PlayerDeviceControls _device;
+  final void Function(PreviewPlayer player)? onPlayerReleased;
   late final PlayerQualityCoordinator _quality;
   late final String _initialSourceKey;
 
@@ -164,6 +168,19 @@ class PlayerPlaybackController extends ChangeNotifier {
   Future<void> start({Duration? position}) async {
     _startPosition = position;
     _quality.armGracePeriod();
+    if (_player.state.value.initialized) {
+      if (position != null &&
+          position > Duration.zero &&
+          (_player.state.value.position - position).abs() >
+              const Duration(milliseconds: 500)) {
+        await _guarded(() => _player.seekTo(position));
+      }
+      if (!_disposed) {
+        unawaited(_restoreSavedPosition(restorePosition: false));
+      }
+      unawaited(_quality.load());
+      return;
+    }
     await _initialize(position);
     if (!_disposed) {
       unawaited(_restoreSavedPosition(restorePosition: position == null));
@@ -301,7 +318,11 @@ class PlayerPlaybackController extends ChangeNotifier {
     _hintTimer?.cancel();
     _quality.dispose();
     _player.state.removeListener(_handleState);
-    unawaited(_guarded(_player.dispose));
+    if (onPlayerReleased != null) {
+      onPlayerReleased!(_player);
+    } else {
+      unawaited(_guarded(_player.dispose));
+    }
     unawaited(_device.setKeepScreenOn(false));
     _state.dispose();
     super.dispose();
