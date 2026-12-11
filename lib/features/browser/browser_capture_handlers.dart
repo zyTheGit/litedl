@@ -107,7 +107,10 @@ class BrowserCaptureHandlers {
   }
 
   /// JS Hook 上报的完整请求头（含 CookieManager 补全结果）。
-  void onJsMessageWithHeaders(List<dynamic> arguments, Map<String, String> extra) {
+  void onJsMessageWithHeaders(
+    List<dynamic> arguments,
+    Map<String, String> extra,
+  ) {
     if (arguments.isEmpty || arguments.first is! Map) return;
     final map = (arguments.first as Map).cast<String, dynamic>();
     final kind = map['type']?.toString() ?? '';
@@ -125,7 +128,9 @@ class BrowserCaptureHandlers {
     if (raw is! Map) return const {};
     final result = <String, String>{};
     raw.forEach((key, value) {
-      if (key != null && value != null) result[key.toString()] = value.toString();
+      if (key != null && value != null) {
+        result[key.toString()] = value.toString();
+      }
     });
     return result;
   }
@@ -177,8 +182,12 @@ class BrowserCaptureHandlers {
 
   /// JS Hook 上报：补当前站点 Cookie / Referer / UA 后再入候选。
   Future<void> handleJsCapture(List<dynamic> arguments) async {
+    final payload = arguments.isNotEmpty && arguments.first is Map
+        ? arguments.first as Map
+        : const <Object?, Object?>{};
+    final frameUrl = payload['pageUrl']?.toString();
     final extra = await headers.augment(
-      pageUrl: currentUrl(),
+      pageUrl: frameUrl?.isNotEmpty == true ? frameUrl! : currentUrl(),
       userAgent: userAgent(),
     );
     onJsMessageWithHeaders(arguments, extra);

@@ -43,7 +43,11 @@ class _HarnessState extends State<_Harness> {
             setState(() {
               rules = [
                 ...rules,
-                FilterRule(id: 'n${rules.length}', keyword: kw.trim(), enabled: true),
+                FilterRule(
+                  id: 'n${rules.length}',
+                  keyword: kw.trim(),
+                  enabled: true,
+                ),
               ];
             });
             input.clear();
@@ -85,6 +89,25 @@ void main() {
     expect(find.text('preview'), findsOneWidget);
     expect(find.text('2 条 · 1 启用'), findsOneWidget);
     expect(find.byType(AppToggle), findsNWidgets(2));
+  });
+
+  testWidgets('规则超过三条时默认折叠并可展开和收起', (tester) async {
+    final manyRules = List.generate(
+      5,
+      (i) => FilterRule(id: '$i', keyword: 'rule-$i', enabled: true),
+    );
+    await tester.pumpWidget(_Harness(initial: manyRules));
+    await tester.pumpAndSettle();
+
+    expect(find.text('rule-0'), findsOneWidget);
+    expect(find.text('rule-2'), findsOneWidget);
+    expect(find.text('rule-3'), findsNothing);
+    await tester.tap(find.text('展开其余 2 条'));
+    await tester.pumpAndSettle();
+    expect(find.text('rule-4'), findsOneWidget);
+    await tester.tap(find.text('收起'));
+    await tester.pumpAndSettle();
+    expect(find.text('rule-3'), findsNothing);
   });
 
   testWidgets('点击开关切换启用状态并刷新计数', (tester) async {

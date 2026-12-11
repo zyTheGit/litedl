@@ -7,13 +7,14 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 /// 已超限的 `browser_page.dart` 行数。
 class SniffHeaderAugmenter {
   SniffHeaderAugmenter({CookieManager? cookieManager})
-      : _injected = cookieManager;
+    : _injected = cookieManager;
 
   final CookieManager? _injected;
   CookieManager? _resolved;
 
   /// 懒解析：测试环境无平台通道时不提前实例化，避免污染页面构建。
-  CookieManager get _cookieManager => _injected ?? (_resolved ??= CookieManager.instance());
+  CookieManager get _cookieManager =>
+      _injected ?? (_resolved ??= CookieManager.instance());
 
   /// 当前页面 URL 的 Cookie 串（`name=value; ...`），读取失败返回空串。
   Future<String> cookieHeader(String pageUrl) async {
@@ -24,9 +25,7 @@ class SniffHeaderAugmenter {
     try {
       final cookies = await _cookieManager.getCookies(url: uri);
       if (cookies.isEmpty) return '';
-      return cookies
-          .map((c) => '${c.name}=${c.value}')
-          .join('; ');
+      return cookies.map((c) => '${c.name}=${c.value}').join('; ');
     } catch (_) {
       return '';
     }
@@ -41,12 +40,30 @@ class SniffHeaderAugmenter {
     required String userAgent,
     Map<String, String> existing = const {},
   }) async {
+    final cookie = pageUrl.isEmpty ? '' : await cookieHeader(pageUrl);
+    return mergeMissingHeaders(
+      existing: existing,
+      pageUrl: pageUrl,
+      userAgent: userAgent,
+      cookie: cookie,
+    );
+  }
+
+  static Map<String, String> mergeMissingHeaders({
+    required Map<String, String> existing,
+    required String pageUrl,
+    required String userAgent,
+    String cookie = '',
+  }) {
     final result = <String, String>{...existing};
-    if (userAgent.isNotEmpty) result.putIfAbsent('User-Agent', () => userAgent);
+    bool hasHeader(String name) =>
+        result.keys.any((key) => key.toLowerCase() == name.toLowerCase());
+    if (userAgent.isNotEmpty && !hasHeader('User-Agent')) {
+      result['User-Agent'] = userAgent;
+    }
     if (pageUrl.isNotEmpty) {
-      result.putIfAbsent('Referer', () => pageUrl);
-      final cookie = await cookieHeader(pageUrl);
-      if (cookie.isNotEmpty) result.putIfAbsent('Cookie', () => cookie);
+      if (!hasHeader('Referer')) result['Referer'] = pageUrl;
+      if (cookie.isNotEmpty && !hasHeader('Cookie')) result['Cookie'] = cookie;
     }
     return result;
   }

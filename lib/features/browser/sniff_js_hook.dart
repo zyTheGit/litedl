@@ -25,6 +25,7 @@ class SniffJsHook {
 
   function deliver(payload) {
     try {
+      payload.pageUrl = window.location.href;
       if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
         window.flutter_inappwebview.callHandler('sniffCapture', payload);
       } else {

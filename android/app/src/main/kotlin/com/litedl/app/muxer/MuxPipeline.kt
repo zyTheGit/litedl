@@ -261,7 +261,7 @@ object MuxPipeline {
             if (!started) { muxer.start(); started = true }
             val track = tracks[trackId]
             val clamped = if (timeUs < 0L) 0L else timeUs
-            val pts = if (clamped > track.lastTimeUs) clamped else track.lastTimeUs
+            val pts = MuxTimestamp.next(track.lastTimeUs, clamped)
             track.lastTimeUs = pts
             val info = MediaCodec.BufferInfo().apply {
                 size = data.size

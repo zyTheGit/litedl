@@ -9,7 +9,7 @@ import 'package:litedl/shared/widgets/app_toggle.dart';
 ///
 /// 从 `settings_page.dart` 抽出，避免大文件继续堆叠；行为与状态仍由
 /// `DownloadsController` 持有，本组件只负责呈现与回调。
-class FilterRuleSection extends StatelessWidget {
+class FilterRuleSection extends StatefulWidget {
   const FilterRuleSection({
     super.key,
     required this.title,
@@ -31,15 +31,23 @@ class FilterRuleSection extends StatelessWidget {
   final ValueChanged<String> onToggle;
   final ValueChanged<String> onDelete;
 
+  @override
+  State<FilterRuleSection> createState() => _FilterRuleSectionState();
+}
+
+class _FilterRuleSectionState extends State<FilterRuleSection> {
+  bool _expanded = false;
+
   String get _countLabel {
-    if (rules.isEmpty) return '';
-    final enabled = rules.where((r) => r.enabled).length;
-    return '${rules.length} 条 · $enabled 启用';
+    if (widget.rules.isEmpty) return '';
+    final enabled = widget.rules.where((r) => r.enabled).length;
+    return '${widget.rules.length} 条 · $enabled 启用';
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final visibleCount = _expanded ? widget.rules.length : 3;
     return Padding(
       // 右侧留 0：行尾删除按钮 48 命中盒内含 16 内边距，图标右缘正好落在 16 网格。
       padding: const EdgeInsets.fromLTRB(16, 14, 0, 16),
@@ -52,9 +60,10 @@ class FilterRuleSection extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    title,
-                    style: AppTypography.bodyMedium
-                        .copyWith(color: colors.textPrimary),
+                    widget.title,
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: colors.textPrimary,
+                    ),
                   ),
                 ),
                 if (_countLabel.isNotEmpty)
@@ -67,23 +76,34 @@ class FilterRuleSection extends StatelessWidget {
               ],
             ),
           ),
-          if (rules.isEmpty)
+          if (widget.rules.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(0, 8, 16, 2),
               child: Text(
-                emptyHint,
+                widget.emptyHint,
                 style: AppTypography.meta.copyWith(color: colors.textMuted),
               ),
             )
           else
-            for (var i = 0; i < rules.length; i++) ...[
+            for (
+              var i = 0;
+              i < visibleCount && i < widget.rules.length;
+              i++
+            ) ...[
               if (i > 0) Divider(height: 1, color: colors.borderHairline),
               _RuleRow(
-                rule: rules[i],
-                onToggle: () => onToggle(rules[i].id),
-                onDelete: () => onDelete(rules[i].id),
+                rule: widget.rules[i],
+                onToggle: () => widget.onToggle(widget.rules[i].id),
+                onDelete: () => widget.onDelete(widget.rules[i].id),
               ),
             ],
+          if (widget.rules.length > 3)
+            TextButton(
+              onPressed: () => setState(() => _expanded = !_expanded),
+              child: Text(
+                _expanded ? '收起' : '展开其余 ${widget.rules.length - 3} 条',
+              ),
+            ),
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.only(right: 16),
@@ -91,13 +111,17 @@ class FilterRuleSection extends StatelessWidget {
               children: [
                 Expanded(
                   child: TextField(
-                    controller: inputController,
+                    controller: widget.inputController,
                     textInputAction: TextInputAction.done,
-                    onSubmitted: onAdd,
-                    style: AppTypography.body.copyWith(color: colors.textPrimary),
+                    onSubmitted: widget.onAdd,
+                    style: AppTypography.body.copyWith(
+                      color: colors.textPrimary,
+                    ),
                     decoration: InputDecoration(
-                      hintText: hintText,
-                      hintStyle: AppTypography.meta.copyWith(color: colors.textMuted),
+                      hintText: widget.hintText,
+                      hintStyle: AppTypography.meta.copyWith(
+                        color: colors.textMuted,
+                      ),
                       filled: true,
                       fillColor: colors.bgSecondary,
                       isDense: true,
@@ -124,7 +148,7 @@ class FilterRuleSection extends StatelessWidget {
                 SizedBox(
                   height: 44,
                   child: OutlinedButton(
-                    onPressed: () => onAdd(inputController.text),
+                    onPressed: () => widget.onAdd(widget.inputController.text),
                     style: OutlinedButton.styleFrom(
                       backgroundColor: colors.bgSecondary,
                       side: BorderSide(color: colors.borderHairline),
@@ -136,8 +160,9 @@ class FilterRuleSection extends StatelessWidget {
                       '添加',
                       maxLines: 1,
                       softWrap: false,
-                      style:
-                          AppTypography.metaSemiBold.copyWith(color: colors.textPrimary),
+                      style: AppTypography.metaSemiBold.copyWith(
+                        color: colors.textPrimary,
+                      ),
                     ),
                   ),
                 ),

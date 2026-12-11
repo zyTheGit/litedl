@@ -88,12 +88,13 @@ class FakePreviewPlayer implements PreviewPlayer {
   void addListener(VoidCallback listener) => _state.addListener(listener);
 
   @override
-  void removeListener(VoidCallback listener) =>
-      _state.removeListener(listener);
+  void removeListener(VoidCallback listener) => _state.removeListener(listener);
 
   @override
-  Widget buildView({BoxFit fit = BoxFit.contain, double? aspectRatioOverride}) =>
-      const ColoredBox(color: Color(0xFF000000));
+  Widget buildView({
+    BoxFit fit = BoxFit.contain,
+    double? aspectRatioOverride,
+  }) => const ColoredBox(color: Color(0xFF000000));
 
   @override
   Future<void> dispose() async {
@@ -124,13 +125,13 @@ void main() {
   void mockPlayerChannel({double brightness = 0.4, double volume = 0.5}) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_playerChannel, (call) async {
-      deviceCalls.add(call);
-      return switch (call.method) {
-        'getBrightness' => brightness,
-        'getVolume' => volume,
-        _ => null,
-      };
-    });
+          deviceCalls.add(call);
+          return switch (call.method) {
+            'getBrightness' => brightness,
+            'getVolume' => volume,
+            _ => null,
+          };
+        });
   }
 
   /// 从指定全局坐标分步拖动，模拟真实方向判定。
@@ -213,8 +214,8 @@ void main() {
     await flush(tester);
 
     AnimatedOpacity overlay() => tester.widget<AnimatedOpacity>(
-          find.byKey(const Key('playerControlsOverlay')),
-        );
+      find.byKey(const Key('playerControlsOverlay')),
+    );
     expect(overlay().opacity, 1);
 
     // 3 秒后自动隐藏
@@ -350,6 +351,52 @@ void main() {
     );
   });
 
+  testWidgets('InlineVideoPreview buffering 显示角落进度且不显示暂停图标', (tester) async {
+    final fake = FakePreviewPlayer();
+    await tester.pumpWidget(
+      wrap(
+        InlineVideoPreview(
+          url: 'https://cdn.example.org/movie.mp4',
+          builder: fakeBuilder(fake),
+        ),
+      ),
+    );
+    await flush(tester);
+    await fake.setInitialized(
+      (value) => value.copyWith(isPlaying: true, isBuffering: true),
+    );
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsNWidgets(2));
+    expect(find.byTooltip('暂停'), findsNothing);
+    expect(find.byTooltip('加载中'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('InlineVideoPreview 拖动进度后左下角显示加载反馈', (tester) async {
+    final fake = FakePreviewPlayer();
+    await tester.pumpWidget(
+      wrap(
+        InlineVideoPreview(
+          url: 'https://cdn.example.org/movie.mp4',
+          builder: fakeBuilder(fake),
+        ),
+      ),
+    );
+    await flush(tester);
+
+    await tester.drag(find.byType(Slider), const Offset(80, 0));
+    await tester.pump();
+
+    expect(fake.seeks, isNotEmpty);
+    expect(find.byTooltip('加载中'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byTooltip('加载中'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('InlineVideoPreview autoplay 自动播放', (tester) async {
     final fake = FakePreviewPlayer();
     await tester.pumpWidget(
@@ -373,15 +420,20 @@ void main() {
     final fake1 = FakePreviewPlayer()..initializeError = '网络错误';
     final fake2 = FakePreviewPlayer();
     var count = 0;
-    PreviewPlayer factory(PlayerTarget target,
-        {Map<String, String> headers = const {}}) {
+    PreviewPlayer factory(
+      PlayerTarget target, {
+      Map<String, String> headers = const {},
+    }) {
       count++;
       return count == 1 ? fake1 : fake2;
     }
 
     await tester.pumpWidget(
       wrap(
-        InlineVideoPreview(url: 'https://cdn.example.org/x.m3u8', builder: factory),
+        InlineVideoPreview(
+          url: 'https://cdn.example.org/x.m3u8',
+          builder: factory,
+        ),
       ),
     );
     await flush(tester);
@@ -411,14 +463,12 @@ void main() {
     await flush(tester);
     expect(fake.state.value.isPlaying, isTrue);
 
-    final enable =
-        deviceCalls.lastWhere((c) => c.method == 'setKeepScreenOn');
+    final enable = deviceCalls.lastWhere((c) => c.method == 'setKeepScreenOn');
     expect((enable.arguments as Map<Object?, Object?>)['enabled'], isTrue);
 
     await tester.tap(find.byTooltip('暂停'));
     await flush(tester);
-    final disable =
-        deviceCalls.lastWhere((c) => c.method == 'setKeepScreenOn');
+    final disable = deviceCalls.lastWhere((c) => c.method == 'setKeepScreenOn');
     expect((disable.arguments as Map<Object?, Object?>)['enabled'], isFalse);
 
     await tester.pumpWidget(const SizedBox());
@@ -438,7 +488,11 @@ void main() {
     await flush(tester);
 
     // 屏幕 800×600：向上拖 120px → 0.4 + 120/600 = 0.6
-    await dragFrom(tester, const Offset(120, 300), List.filled(6, const Offset(0, -20)));
+    await dragFrom(
+      tester,
+      const Offset(120, 300),
+      List.filled(6, const Offset(0, -20)),
+    );
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.byKey(const Key('brightnessHud')), findsOneWidget);
@@ -466,7 +520,11 @@ void main() {
     );
     await flush(tester);
 
-    await dragFrom(tester, const Offset(680, 300), List.filled(6, const Offset(0, -20)));
+    await dragFrom(
+      tester,
+      const Offset(680, 300),
+      List.filled(6, const Offset(0, -20)),
+    );
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.byKey(const Key('volumeHud')), findsOneWidget);
@@ -501,7 +559,11 @@ void main() {
     expect(find.byKey(const Key('playerUnlockRight')), findsOneWidget);
 
     // 锁定时横向拖动不应触发 seek
-    await dragFrom(tester, const Offset(400, 300), List.filled(8, const Offset(24, 0)));
+    await dragFrom(
+      tester,
+      const Offset(400, 300),
+      List.filled(8, const Offset(24, 0)),
+    );
     expect(fake.seeks, isEmpty);
 
     // 1 秒后解锁按钮自动隐藏

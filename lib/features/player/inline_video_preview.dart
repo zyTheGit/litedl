@@ -62,6 +62,8 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
   bool _muted = false;
   bool _keepScreenOn = false;
   double? _dragPositionMs;
+  bool _seekPending = false;
+  Timer? _seekFeedbackTimer;
 
   @override
   void initState() {
@@ -147,6 +149,7 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
     _routeAnim?.removeStatusListener(_onRouteAnimStatus);
     _routeAnim = null;
     _closing = true;
+    _seekFeedbackTimer?.cancel();
     _player.state.removeListener(_syncKeepScreenOn);
     if (!_inFullscreen) unawaited(_player.dispose());
     unawaited(_device.setKeepScreenOn(false));
@@ -168,9 +171,34 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
     });
   }
 
+  void _seekTo(Duration position) {
+    _seekFeedbackTimer?.cancel();
+    setState(() => _seekPending = true);
+    unawaited(_player.seekTo(position));
+    _seekFeedbackTimer = Timer(const Duration(milliseconds: 900), () {
+      if (!mounted || _closing) return;
+      if (_player.state.value.isBuffering) {
+        _seekFeedbackTimer = Timer.periodic(
+          const Duration(milliseconds: 250),
+          (timer) {
+            if (!mounted || _closing) {
+              timer.cancel();
+            } else if (!_player.state.value.isBuffering) {
+              timer.cancel();
+              setState(() => _seekPending = false);
+            }
+          },
+        );
+        return;
+      }
+      setState(() => _seekPending = false);
+    });
+  }
+
   Future<void> _openFullscreen() async {
     final startPos = _player.state.value.position;
-    final handoff = _player.state.value.initialized && !_player.state.value.hasError;
+    final handoff =
+        _player.state.value.initialized && !_player.state.value.hasError;
     await _player.pause();
     if (!mounted) return;
     if (handoff) {
@@ -265,11 +293,13 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
           );
         }
 
-        final positionMs = _dragPositionMs ??
-            value.position.inMilliseconds.toDouble();
+        final positionMs =
+            _dragPositionMs ?? value.position.inMilliseconds.toDouble();
         final durationMs = value.duration.inMilliseconds.toDouble();
-        final sliderRatio =
-            durationMs > 0 ? (positionMs / durationMs).clamp(0.0, 1.0) : 0.0;
+        final sliderRatio = durationMs > 0
+            ? (positionMs / durationMs).clamp(0.0, 1.0)
+            : 0.0;
+        final seekLoading = _seekPending || value.isBuffering;
 
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -289,7 +319,7 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
                     onPreviewMsChanged: (ms) =>
                         setState(() => _dragPositionMs = ms),
                     onSeekCommit: (pos) {
-                      _player.seekTo(pos);
+                      _seekTo(pos);
                       setState(() => _dragPositionMs = null);
                     },
                     child: Stack(
@@ -300,7 +330,31 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
                               ? const ColoredBox(color: Color(0xFF000000))
                               : _player.buildView(),
                         ),
-                        if (!value.isPlaying)
+                        if (value.isBuffering)
+                          Positioned(
+                            top: 10,
+                            right: 10,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: const BoxDecoration(
+                                  color: Color(0x99000000),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Padding(
+                                  padding: EdgeInsets.all(8),
+                                  child: SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (!value.isPlaying && !value.isBuffering)
                           Container(
                             width: 52,
                             height: 52,
@@ -325,22 +379,44 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
             Row(
               children: [
                 IconButton(
-                  tooltip: value.isPlaying ? '暂停' : '播放',
-                  onPressed: () => _togglePlay(value),
+                  tooltip: seekLoading
+                      ? '加载中'
+                      : value.isPlaying
+                      ? '暂停'
+                      : '播放',
+                  onPressed: seekLoading
+                      ? null
+                      : () => _togglePlay(value),
                   iconSize: 30,
                   padding: const EdgeInsets.all(6),
-                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                  icon: AppIcon(
-                    value.isPlaying ? AppIconKind.pause : AppIconKind.play,
-                    size: 26,
-                    color: colors.textPrimary,
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
                   ),
+                  icon: seekLoading
+                      ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: colors.textMuted,
+                          ),
+                        )
+                      : AppIcon(
+                          value.isPlaying
+                              ? AppIconKind.pause
+                              : AppIconKind.play,
+                          size: 26,
+                          color: colors.textPrimary,
+                        ),
                 ),
                 const SizedBox(width: 2),
                 Text(
                   _format(Duration(milliseconds: positionMs.round())),
                   style: AppTypography.tabular(
-                    AppTypography.metaMedium.copyWith(color: colors.textPrimary),
+                    AppTypography.metaMedium.copyWith(
+                      color: colors.textPrimary,
+                    ),
                   ),
                 ),
                 Expanded(
@@ -360,9 +436,10 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
                     child: Slider(
                       value: sliderRatio,
                       onChanged: durationMs > 0
-                          ? (v) => _player.seekTo(
-                              value.duration * v,
-                            )
+                          ? (v) {
+                              _dragPositionMs = durationMs * v;
+                              _seekTo(value.duration * v);
+                            }
                           : null,
                     ),
                   ),
@@ -379,7 +456,10 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
                   onPressed: () => _toggleMute(value),
                   iconSize: 30,
                   padding: const EdgeInsets.all(6),
-                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
                   icon: AppIcon(
                     _muted ? AppIconKind.volumeOff : AppIconKind.volumeOn,
                     size: 24,
@@ -392,8 +472,10 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
                     onPressed: _openFullscreen,
                     iconSize: 24,
                     padding: const EdgeInsets.all(6),
-                    constraints:
-                        const BoxConstraints(minWidth: 44, minHeight: 44),
+                    constraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 44,
+                    ),
                     icon: AppIcon(
                       AppIconKind.fullscreen,
                       size: 22,

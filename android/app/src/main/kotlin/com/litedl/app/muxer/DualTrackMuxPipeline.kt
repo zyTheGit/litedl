@@ -223,8 +223,8 @@ object DualTrackMuxPipeline {
 
             onFormatsReady(vFormat, aFormat)
             val (vBaseUs, aBaseUs) = computePtsBases(vFirst.timeUs, aFirst.timeUs)
-            var lastVideoUs = 0L
-            var lastAudioUs = 0L
+            var lastVideoUs = Long.MIN_VALUE
+            var lastAudioUs = Long.MIN_VALUE
 
             while (true) {
                 val vs = videoCursor.peekSample()
@@ -239,13 +239,13 @@ object DualTrackMuxPipeline {
                 if (chooseVideo) {
                     val sample = videoCursor.popSample()!!
                     val norm = (sample.timeUs - vBaseUs).coerceAtLeast(0L)
-                    val monotonic = maxOf(norm, lastVideoUs)
+                    val monotonic = MuxTimestamp.next(lastVideoUs, norm)
                     lastVideoUs = monotonic
                     onVideoSample(sample, monotonic)
                 } else {
                     val sample = audioCursor.popSample()!!
                     val norm = (sample.timeUs - aBaseUs).coerceAtLeast(0L)
-                    val monotonic = maxOf(norm, lastAudioUs)
+                    val monotonic = MuxTimestamp.next(lastAudioUs, norm)
                     lastAudioUs = monotonic
                     onAudioSample(sample, monotonic)
                 }
