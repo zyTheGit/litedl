@@ -8,6 +8,7 @@ import 'package:litedl/features/player/player_device_controls.dart';
 import 'package:litedl/features/player/player_quality_coordinator.dart';
 import 'package:litedl/features/player/preview_player.dart';
 import 'package:litedl/features/player/quality_selector.dart';
+import 'package:litedl/features/player/seek_loading_tracker.dart';
 import 'package:litedl/shared/utils/formatters.dart';
 
 /// 播放会话：持有 [PreviewPlayer] 生命周期，负责换源续播、屏幕常亮与画质自适应。
@@ -59,6 +60,13 @@ class PlayerPlaybackController extends ChangeNotifier {
     _player = initialPlayer ?? _create(target);
     _state.value = _player.state.value;
     _player.state.addListener(_handleState);
+    _seekTracker = SeekLoadingTracker(
+      isBuffering: () => _player.state.value.isBuffering,
+      isActive: () => !_disposed,
+      onChanged: () {
+        if (!_disposed) notifyListeners();
+      },
+    );
   }
 
   final PreviewPlayerBuilder _builder;
@@ -66,6 +74,7 @@ class PlayerPlaybackController extends ChangeNotifier {
   final PlayerDeviceControls _device;
   final void Function(PreviewPlayer player)? onPlayerReleased;
   late final PlayerQualityCoordinator _quality;
+  late final SeekLoadingTracker _seekTracker;
   late final String _initialSourceKey;
 
   late PreviewPlayer _player;
@@ -93,6 +102,7 @@ class PlayerPlaybackController extends ChangeNotifier {
   bool get hasQualityOptions => _quality.hasOptions;
   bool get qualityPinned => _quality.pinned;
   bool get qualityLoading => _quality.loading;
+  bool get seekLoading => _seekTracker.isLoading(_state.value.isBuffering);
   String? get qualityHint => _hint;
 
   Widget buildView({
@@ -111,6 +121,7 @@ class PlayerPlaybackController extends ChangeNotifier {
 
   Future<void> seekTo(Duration position) {
     _quality.armGracePeriod();
+    _seekTracker.markSeek();
     return _guarded(() => _player.seekTo(position));
   }
 
@@ -316,6 +327,7 @@ class PlayerPlaybackController extends ChangeNotifier {
     _disposed = true;
     _savePositionNow();
     _hintTimer?.cancel();
+    _seekTracker.dispose();
     _quality.dispose();
     _player.state.removeListener(_handleState);
     if (onPlayerReleased != null) {

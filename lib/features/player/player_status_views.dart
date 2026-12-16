@@ -146,6 +146,45 @@ class PlayerErrorView extends StatelessWidget {
   }
 }
 
+/// 全屏播放器控制栏隐藏时的左下角缓冲/拖拽加载指示器。
+class PlayerBottomLeftLoading extends StatelessWidget {
+  const PlayerBottomLeftLoading({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Align(
+        alignment: Alignment.bottomLeft,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 14, bottom: 14),
+          child: IgnorePointer(
+            child: Tooltip(
+              message: '加载中',
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: Color(0x88000000),
+                  shape: BoxShape.circle,
+                ),
+                child: const Padding(
+                  padding: EdgeInsets.all(10),
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      color: Colors.white,
+                      strokeWidth: 2.2,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 锁屏叠层：左右两侧各放置一个解锁按钮，方便单手操作。
 class PlayerLockOverlay extends StatelessWidget {
   const PlayerLockOverlay({super.key, required this.onUnlock});

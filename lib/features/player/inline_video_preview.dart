@@ -6,6 +6,7 @@ import 'package:litedl/features/player/player_device_controls.dart';
 import 'package:litedl/features/player/player_seek_gesture.dart';
 import 'package:litedl/features/player/player_status_views.dart';
 import 'package:litedl/features/player/preview_player.dart';
+import 'package:litedl/features/player/seek_loading_tracker.dart';
 import 'package:litedl/features/player/video_player_page.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/utils/formatters.dart';
@@ -62,12 +63,18 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
   bool _muted = false;
   bool _keepScreenOn = false;
   double? _dragPositionMs;
-  bool _seekPending = false;
-  Timer? _seekFeedbackTimer;
+  late final SeekLoadingTracker _seekTracker;
 
   @override
   void initState() {
     super.initState();
+    _seekTracker = SeekLoadingTracker(
+      isBuffering: () => _player.state.value.isBuffering,
+      isActive: () => mounted && !_closing,
+      onChanged: () {
+        if (mounted && !_closing) setState(() {});
+      },
+    );
     _createPlayer();
   }
 
@@ -149,7 +156,7 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
     _routeAnim?.removeStatusListener(_onRouteAnimStatus);
     _routeAnim = null;
     _closing = true;
-    _seekFeedbackTimer?.cancel();
+    _seekTracker.dispose();
     _player.state.removeListener(_syncKeepScreenOn);
     if (!_inFullscreen) unawaited(_player.dispose());
     unawaited(_device.setKeepScreenOn(false));
@@ -172,27 +179,8 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
   }
 
   void _seekTo(Duration position) {
-    _seekFeedbackTimer?.cancel();
-    setState(() => _seekPending = true);
+    _seekTracker.markSeek();
     unawaited(_player.seekTo(position));
-    _seekFeedbackTimer = Timer(const Duration(milliseconds: 900), () {
-      if (!mounted || _closing) return;
-      if (_player.state.value.isBuffering) {
-        _seekFeedbackTimer = Timer.periodic(
-          const Duration(milliseconds: 250),
-          (timer) {
-            if (!mounted || _closing) {
-              timer.cancel();
-            } else if (!_player.state.value.isBuffering) {
-              timer.cancel();
-              setState(() => _seekPending = false);
-            }
-          },
-        );
-        return;
-      }
-      setState(() => _seekPending = false);
-    });
   }
 
   Future<void> _openFullscreen() async {
@@ -299,7 +287,7 @@ class _InlineVideoPreviewState extends State<InlineVideoPreview> {
         final sliderRatio = durationMs > 0
             ? (positionMs / durationMs).clamp(0.0, 1.0)
             : 0.0;
-        final seekLoading = _seekPending || value.isBuffering;
+        final seekLoading = _seekTracker.isLoading(value.isBuffering);
 
         return Column(
           mainAxisSize: MainAxisSize.min,

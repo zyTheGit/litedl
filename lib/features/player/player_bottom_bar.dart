@@ -20,6 +20,7 @@ class PlayerBottomBar extends StatefulWidget {
     required this.onSpeedSelected,
     required this.onToggleOrientation,
     required this.onLock,
+    this.seekLoading = false,
     this.previewPositionMs,
     this.qualityLabel,
     this.onQualitySelected,
@@ -38,6 +39,7 @@ class PlayerBottomBar extends StatefulWidget {
   final ValueChanged<double> onSpeedSelected;
   final VoidCallback onToggleOrientation;
   final VoidCallback onLock;
+  final bool seekLoading;
 
   /// 手势横向拖动中的预览位置（毫秒），为空时用真实进度。
   final double? previewPositionMs;
@@ -191,6 +193,23 @@ class _PlayerBottomBarState extends State<PlayerBottomBar> {
   }
 
   Widget _playPauseButton() {
+    if (widget.seekLoading) {
+      return const IconButton(
+        onPressed: null,
+        iconSize: 40,
+        padding: EdgeInsets.all(4),
+        constraints: BoxConstraints(minWidth: 44, minHeight: 44),
+        tooltip: '加载中',
+        icon: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(
+            color: Colors.white,
+            strokeWidth: 2.2,
+          ),
+        ),
+      );
+    }
     final playing = widget.isPlaying;
     return IconButton(
       onPressed: widget.onPlayPause,

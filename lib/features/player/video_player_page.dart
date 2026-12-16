@@ -337,6 +337,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                       ),
                     ),
                   ),
+                if (!_controlsVisible && !_locked && value.initialized && _controller.seekLoading)
+                  const PlayerBottomLeftLoading(),
                 if (value.initialized && !_locked)
                   AnimatedOpacity(
                     key: const Key('playerControlsOverlay'),
@@ -421,11 +423,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
           position: value.position,
           duration: value.duration,
           isPlaying: value.isPlaying,
+          seekLoading: _controller.seekLoading,
           playbackSpeed: value.playbackSpeed,
           rotated: _rotated,
           previewPositionMs: _dragPositionMs,
-          qualityLabel:
-              _controller.hasQualityOptions ? _controller.currentQuality!.label : null,
+          qualityLabel: _controller.hasQualityOptions
+              ? _controller.currentQuality!.label
+              : null,
           onQualitySelected: _openQualityMenu,
           displayMode: _displayMode,
           onDisplayModeSelected: (m) {
@@ -433,13 +437,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             _scheduleAutoHide();
           },
           onSubtitleSelected: _openSubtitles,
-          onPlayPause: () {
-            if (value.isPlaying) {
-              _controller.pause();
-            } else {
-              _controller.play();
-            }
-          },
+          onPlayPause: () =>
+              value.isPlaying ? _controller.pause() : _controller.play(),
           onSeek: (pos) {
             _controller.seekTo(pos);
             setState(() => _dragPositionMs = null);
