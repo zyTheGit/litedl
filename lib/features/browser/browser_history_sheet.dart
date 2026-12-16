@@ -3,6 +3,7 @@ import 'package:litedl/core/models/browser_history_entry.dart';
 import 'package:litedl/core/storage/browser_history_log.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/utils/formatters.dart';
+import 'package:litedl/shared/widgets/app_bottom_sheet.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
 
 /// 浏览记录面板：最新在上，支持单条删除、整体清空、点击回访。
@@ -83,25 +84,9 @@ Future<void> showBrowserHistorySheet(
   required BrowserHistoryLog history,
   required ValueChanged<String> onOpen,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: context.appColors.scrim,
-    builder: (sheetCtx) {
-      final maxHeight = MediaQuery.of(sheetCtx).size.height * 0.86;
-      return Container(
-        height: maxHeight,
-        decoration: BoxDecoration(
-          color: sheetCtx.appColors.bgSurface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-          border: Border(
-            top: BorderSide(color: sheetCtx.appColors.borderHairline),
-          ),
-        ),
-        child: BrowserHistoryPanel(history: history, onOpen: onOpen),
-      );
-    },
+    builder: (_) => BrowserHistoryPanel(history: history, onOpen: onOpen),
   );
 }
 

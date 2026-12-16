@@ -114,7 +114,6 @@ void main() {
               sniff: sniff,
               onSubmitted: (_) {},
               onClearUrl: () {},
-              onClosePage: () {},
               onToggleUa: () {},
               onBack: () {},
               onForward: () {},
@@ -180,85 +179,6 @@ void main() {
     expect(popScope.canPop, isTrue);
   });
 
-  testWidgets('顶栏提供「关闭页面」，空白页时置灰', (tester) async {
-    final controller = await bootController();
-    await tester.pumpWidget(LiteDlApp(controller: controller));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('嗅探'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const Key('browserMoreMenuBtn')));
-    await tester.pumpAndSettle();
-    final closeButton = tester.widget<OutlinedButton>(
-      find.byKey(const Key('browserSheetClosePageBtn')),
-    );
-    expect(closeButton.onPressed, isNull);
-    await tester.tapAt(const Offset(10, 10));
-    await tester.pumpAndSettle();
-    // 启动时地址栏不显示 "about:blank"，用 hint 提示输入。
-    expect(find.text('about:blank', skipOffstage: false), findsNothing);
-  });
-
-  testWidgets('地址栏清空不影响「关闭页面」可用性（判据是页面状态而非文本）', (tester) async {
-    final controller = await bootController();
-    final sniff = SniffController(
-      gateway: controller.gateway,
-      downloads: controller,
-    );
-    final url = TextEditingController();
-    final focus = FocusNode();
-    addTearDown(() {
-      sniff.dispose();
-      url.dispose();
-      focus.dispose();
-    });
-
-    Widget bar({required bool canClosePage}) => MaterialApp(
-          theme: buildAppTheme(Brightness.light),
-          home: Scaffold(
-            body: BrowserTopBar(
-              urlController: url,
-              urlFocusNode: focus,
-              desktopUaEnabled: false,
-              canClosePage: canClosePage,
-              sniff: sniff,
-              onSubmitted: (_) {},
-              onClearUrl: () {},
-              onClosePage: () {},
-              onToggleUa: () {},
-              onBack: () {},
-              onForward: () {},
-              onReload: () {},
-              onOpenDebug: () {},
-              onOpenHistory: () {},
-              onOpenDrawer: () {},
-            ),
-          ),
-        );
-
-    Future<bool> isCloseEnabled() async {
-      await tester.tap(find.byKey(const Key('browserMoreMenuBtn')));
-      await tester.pumpAndSettle();
-      final btn = tester.widget<OutlinedButton>(
-        find.byKey(const Key('browserSheetClosePageBtn')),
-      );
-      final enabled = btn.onPressed != null;
-      await tester.tapAt(const Offset(10, 10));
-      await tester.pumpAndSettle();
-      return enabled;
-    }
-
-    // 已加载过页面，但用户清空了地址准备重输：关闭仍必须可点。
-    await tester.pumpWidget(bar(canClosePage: true));
-    expect(url.text, isEmpty);
-    expect(await isCloseEnabled(), isTrue);
-
-    // 未加载任何页面：置灰。
-    await tester.pumpWidget(bar(canClosePage: false));
-    expect(await isCloseEnabled(), isFalse);
-  });
-
   testWidgets('地址栏仅首次获焦全选，获焦后单击可精准定位光标', (tester) async {
     final controller = await bootController();
     final sniff = SniffController(
@@ -281,11 +201,9 @@ void main() {
             urlController: url,
             urlFocusNode: focus,
             desktopUaEnabled: false,
-            canClosePage: true,
             sniff: sniff,
             onSubmitted: (_) {},
             onClearUrl: () {},
-            onClosePage: () {},
             onToggleUa: () {},
             onBack: () {},
             onForward: () {},

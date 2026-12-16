@@ -80,4 +80,38 @@ void main() {
     expect(find.text('浏览记录 (0)'), findsOneWidget);
     expect(history.isEmpty, isTrue);
   });
+
+  testWidgets('showBrowserHistorySheet 使用统一 86% 高度与顶部下滑方块', (tester) async {
+    final history = seeded();
+    String? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => showBrowserHistorySheet(
+                context,
+                history: history,
+                onOpen: (url) => opened = url,
+              ),
+              child: const Text('open history'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open history'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('appBottomSheetHandle')), findsOneWidget);
+    final shellSize =
+        tester.getSize(find.byKey(const Key('appBottomSheetShell')));
+    expect(shellSize.height, closeTo(600 * 0.86, 1));
+
+    await tester.tap(find.text('百度一下'));
+    await tester.pumpAndSettle();
+    expect(opened, 'https://m.baidu.com/');
+    expect(find.byKey(const Key('appBottomSheetShell')), findsNothing);
+  });
 }

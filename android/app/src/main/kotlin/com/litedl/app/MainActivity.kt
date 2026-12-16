@@ -34,6 +34,8 @@ class MainActivity : FlutterFragmentActivity() {
         private const val REQ_PICK_SAVE_DIR = 4002
         private const val REQ_OPEN_TEXT_DOCUMENT = 4003
         private const val REQ_SAVE_TEXT_DOCUMENT = 4004
+        private const val REQ_PICK_SEARCH_ICON = 4005
+        private const val MAX_SEARCH_ICON_BYTES = 5 * 1024 * 1024
     }
 
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -41,6 +43,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingSaveDirResult: MethodChannel.Result? = null
     private var pendingTextDocumentResult: MethodChannel.Result? = null
     private var pendingTextDocumentContent: String? = null
+    private var pendingSearchIconResult: MethodChannel.Result? = null
     private val appLockHelper by lazy { AppLockHelper(this) }
     private val webViewCacheStore by lazy { WebViewCacheStore(cacheDir, filesDir.parentFile) }
 
@@ -85,6 +88,10 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == REQ_OPEN_TEXT_DOCUMENT || requestCode == REQ_SAVE_TEXT_DOCUMENT) {
             handleTextDocumentResult(requestCode, resultCode, data)
+            return
+        }
+        if (requestCode == REQ_PICK_SEARCH_ICON) {
+            handleSearchEngineIconResult(resultCode, data)
             return
         }
         if (requestCode != REQ_PICK_SAVE_DIR) {
@@ -181,6 +188,91 @@ class MainActivity : FlutterFragmentActivity() {
             }
     }
 
+    private fun launchSearchEngineIconPicker(result: MethodChannel.Result) {
+        pendingSearchIconResult?.error("ICON_PICK_SUPERSEDED", "图标选择被新的请求取代", null)
+        pendingSearchIconResult = result
+        val openDocument = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val started = runCatching {
+            startActivityForResult(openDocument, REQ_PICK_SEARCH_ICON)
+        }.isSuccess || runCatching {
+            val getContent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivityForResult(getContent, REQ_PICK_SEARCH_ICON)
+        }.isSuccess
+        if (!started) {
+            pendingSearchIconResult = null
+            result.error("ICON_PICKER_UNAVAILABLE", "无法打开图片选择器", null)
+        }
+    }
+
+    private fun handleSearchEngineIconResult(resultCode: Int, data: Intent?) {
+        val pending = pendingSearchIconResult
+        pendingSearchIconResult = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null || pending == null) {
+            pending?.success(null)
+            return
+        }
+        mainScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { importSearchEngineIcon(uri) }
+            }.onSuccess { pending.success(it) }
+                .onFailure { pending.error("ICON_IMPORT_ERROR", it.message ?: "读取图标失败", null) }
+        }
+    }
+
+    /** 将用户选择的图片复制到应用私有目录并清理旧图标，返回本地绝对路径。 */
+    private fun importSearchEngineIcon(uri: Uri): String {
+        val mime = contentResolver.getType(uri).orEmpty().lowercase()
+        if (mime.isNotEmpty() && !mime.startsWith("image/")) {
+            throw IllegalStateException("仅支持图片文件")
+        }
+        val ext = when {
+            mime.contains("png") -> "png"
+            mime.contains("webp") -> "webp"
+            mime.contains("gif") -> "gif"
+            mime.contains("jpeg") || mime.contains("jpg") -> "jpg"
+            else -> "img"
+        }
+        val dir = File(filesDir, "search_engine_icons")
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw IllegalStateException("无法创建图标目录")
+        }
+        val outFile = File(dir, "icon_${System.currentTimeMillis()}.$ext")
+        val input = contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("无法读取所选图片")
+        try {
+            input.use { src ->
+                outFile.outputStream().use { dst ->
+                    val buffer = ByteArray(8 * 1024)
+                    var total = 0
+                    while (true) {
+                        val read = src.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > MAX_SEARCH_ICON_BYTES) {
+                            throw IllegalStateException("图片不能超过 5MB")
+                        }
+                        dst.write(buffer, 0, read)
+                    }
+                    if (total == 0) throw IllegalStateException("所选图片为空")
+                }
+            }
+        } catch (e: Exception) {
+            outFile.delete()
+            throw e
+        }
+        dir.listFiles()?.forEach { file -> if (file != outFile) file.delete() }
+        return outFile.absolutePath
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val engine = DownloadEngine.getInstance(applicationContext)
@@ -218,6 +310,8 @@ class MainActivity : FlutterFragmentActivity() {
         pendingTextDocumentResult?.error("ACTIVITY_DESTROYED", "文件操作已中断", null)
         pendingTextDocumentResult = null
         pendingTextDocumentContent = null
+        pendingSearchIconResult?.error("ACTIVITY_DESTROYED", "图标选择已中断", null)
+        pendingSearchIconResult = null
         // 页面销毁时结束未完成的验证回调，避免 Dart Future 永久挂起。
         appLockHelper.settle(false)
         mainScope.cancel()
@@ -278,6 +372,10 @@ class MainActivity : FlutterFragmentActivity() {
                     content = call.argument<String>("content"),
                     result = result
                 )
+                return@launch
+            }
+            if (call.method == "pickSearchEngineIcon") {
+                launchSearchEngineIconPicker(result)
                 return@launch
             }
             // SAF 目录选择需等待用户操作，单独处理（完成后回调 result）

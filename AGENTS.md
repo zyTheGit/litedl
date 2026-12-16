@@ -64,7 +64,7 @@ docs/                                 # 需求、架构、UI 规范、交接与�
   - 可点击控件热区 **≥ 44×44px**，相邻独立按钮间距 **≥ 8px**，按钮文案单行禁止折行（`maxLines: 1, softWrap: false`）。
 - **性能与原生交互红线**：
   - **主题与全局监听克制**：`buildAppTheme` 内禁止使用每次新建的闭包 `WidgetStateProperty.resolveWith`（须使用带值相等语义的常量/值对象），`LiteDlApp` 仅在 `themeMode` 实际变化时重建 `MaterialApp`；数据流快照需先判等再通知 UI，`DownloadEngine` 无活跃任务时不得周期性推流唤醒界面。
-  - **WebView 与弹窗合成**：`InAppWebView` 默认关闭 `useHybridComposition: false`（走纹理层合成），打开抽屉/弹窗期间挂起底层 WebView 媒体与 JS 定时器；有界高度 `ListView` 禁用 `shrinkWrap: true`；弹窗内嵌视频播放器须在路由入场动画完成后初始化，退场时立即暂停并切换占位避免与淡出动画争帧。
+  - **WebView 与弹窗合成**：`InAppWebView` 开启 `useHybridComposition: true`（启用系统原生 ActionMode 与可拖动选区手柄；纹理层合成会截获 ActionMode 并出现横向滚动条），打开抽屉/弹窗期间挂起底层 WebView 媒体与 JS 定时器；有界高度 `ListView` 禁用 `shrinkWrap: true`；弹窗内嵌视频播放器须在路由入场动画完成后初始化，退场时立即暂停并切换占位避免与淡出动画争帧。
   - **系统页面跳转**：调起系统权限/电池优化/应用信息等 Intent 须在 `Activity` 主线程上下文执行，并配置 `resolveActivity` 检查与多级回退。
 - **文件与命令行环境**：
   - 新建文件统一 **UTF-8（无 BOM）+ LF** 换行（`.bat` / `.cmd` 例外用 CRLF）；编辑既有文件保持原有换行。

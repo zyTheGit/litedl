@@ -42,6 +42,9 @@ class AppSettingsStore {
   static const _kProxyPort = 'cfg_proxy_port';
   static const _kSearchEngineMode = 'cfg_search_engine_mode';
   static const _kSearchEngineCustom = 'cfg_search_engine_custom';
+  static const _kSearchEngineCustomName = 'cfg_search_engine_custom_name';
+  static const _kSearchEngineCustomIconPath =
+      'cfg_search_engine_custom_icon_path';
 
   EngineConfig loadConfig() {
     return EngineConfig(
@@ -132,8 +135,7 @@ class AppSettingsStore {
       _prefs.setBool(_kConfirmCrossSite, value);
 
   /// 退出前有浏览历史/缓存时弹窗确认是否清理，默认开启。
-  bool loadConfirmExitCleanup() =>
-      _prefs.getBool(_kConfirmExitCleanup) ?? true;
+  bool loadConfirmExitCleanup() => _prefs.getBool(_kConfirmExitCleanup) ?? true;
 
   Future<void> saveConfirmExitCleanup(bool value) =>
       _prefs.setBool(_kConfirmExitCleanup, value);
@@ -157,10 +159,10 @@ class AppSettingsStore {
   Future<void> saveAppLock(bool value) => _prefs.setBool(_kAppLock, value);
 
   ProxyConfig loadProxyConfig() => ProxyConfig(
-        mode: ProxyMode.fromWire(_prefs.getString(_kProxyMode)),
-        host: _prefs.getString(_kProxyHost) ?? '',
-        port: _prefs.getInt(_kProxyPort) ?? 0,
-      );
+    mode: ProxyMode.fromWire(_prefs.getString(_kProxyMode)),
+    host: _prefs.getString(_kProxyHost) ?? '',
+    port: _prefs.getInt(_kProxyPort) ?? 0,
+  );
 
   Future<void> saveProxyConfig(ProxyConfig proxy) async {
     await _prefs.setString(_kProxyMode, proxy.mode.wire);
@@ -169,13 +171,20 @@ class AppSettingsStore {
   }
 
   SearchEngineConfig loadSearchEngine() => SearchEngineConfig(
-        mode: SearchEngineMode.fromWire(_prefs.getString(_kSearchEngineMode)),
-        customTemplate: _prefs.getString(_kSearchEngineCustom) ?? '',
-      );
+    mode: SearchEngineMode.fromWire(_prefs.getString(_kSearchEngineMode)),
+    customTemplate: _prefs.getString(_kSearchEngineCustom) ?? '',
+    customName: _prefs.getString(_kSearchEngineCustomName) ?? '',
+    customIconPath: _prefs.getString(_kSearchEngineCustomIconPath) ?? '',
+  );
 
   Future<void> saveSearchEngine(SearchEngineConfig config) async {
     await _prefs.setString(_kSearchEngineMode, config.mode.wire);
     await _prefs.setString(_kSearchEngineCustom, config.customTemplate.trim());
+    await _prefs.setString(_kSearchEngineCustomName, config.customName.trim());
+    await _prefs.setString(
+      _kSearchEngineCustomIconPath,
+      config.customIconPath.trim(),
+    );
   }
 
   String _encodeRules(List<FilterRule> rules) =>

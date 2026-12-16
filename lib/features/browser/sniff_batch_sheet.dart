@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/utils/formatters.dart';
+import 'package:litedl/shared/widgets/app_bottom_sheet.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
 import 'package:litedl/shared/widgets/segmented_control.dart';
 
@@ -13,29 +14,13 @@ Future<void> showSniffBatchImportSheet(
   required Future<void> Function(List<SniffItem> selected, TargetFormat format)
       onConfirm,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: context.appColors.scrim,
-    builder: (sheetCtx) {
-      final maxHeight = MediaQuery.of(sheetCtx).size.height * 0.86;
-      return Container(
-        height: maxHeight,
-        decoration: BoxDecoration(
-          color: sheetCtx.appColors.bgSurface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-          border: Border(
-            top: BorderSide(color: sheetCtx.appColors.borderHairline),
-          ),
-        ),
-        child: SniffBatchImportPanel(
-          items: items,
-          defaultFormat: defaultFormat,
-          onConfirm: onConfirm,
-        ),
-      );
-    },
+    builder: (_) => SniffBatchImportPanel(
+      items: items,
+      defaultFormat: defaultFormat,
+      onConfirm: onConfirm,
+    ),
   );
 }
 

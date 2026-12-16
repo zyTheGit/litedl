@@ -16,11 +16,15 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('SniffFloatingPill 0 结果隐藏，捕获后探头展示并在超时后缩成贴边小耳朵，支持轻点直达与2D拖拽吸边',
-      (tester) async {
+  testWidgets('SniffFloatingPill 0 结果隐藏，捕获后探头展示并在超时后缩成贴边小耳朵，支持轻点直达与2D拖拽吸边', (
+    tester,
+  ) async {
     final store = await AppSettingsStore.create();
     final gateway = FakeDownloadEngineGateway();
-    final downloads = DownloadsController(gateway: gateway, settingsStore: store);
+    final downloads = DownloadsController(
+      gateway: gateway,
+      settingsStore: store,
+    );
     await downloads.init();
     final sniff = SniffController(gateway: gateway, downloads: downloads);
     addTearDown(sniff.dispose);
@@ -112,8 +116,9 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('showBrowserMoreSheet 不再包含后退/前进，展示刷新与关闭页面并遵循 canClosePage 禁用态',
-      (tester) async {
+  testWidgets('showBrowserMoreSheet 不再包含后退/前进/刷新/关闭页面，仅保留菜单项', (
+    tester,
+  ) async {
     var uaToggled = 0;
     await tester.pumpWidget(
       MaterialApp(
@@ -124,14 +129,11 @@ void main() {
               child: ElevatedButton(
                 onPressed: () => showBrowserMoreSheet(
                   ctx,
-                  canClosePage: false,
                   desktopUaEnabled: false,
                   sniffCount: 3,
                   searchEngineLabel: 'Google',
                   bookmarkCount: 2,
                   historyCount: 5,
-                  onReload: () {},
-                  onClosePage: () {},
                   onOpenDrawer: () {},
                   onToggleUa: () => uaToggled++,
                   onOpenSearchEngine: () {},
@@ -150,10 +152,16 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const Key('appBottomSheetHandle')), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const Key('appBottomSheetShell'))).height,
+      closeTo(600 * 0.86, 1),
+    );
     expect(find.text('后退'), findsNothing);
     expect(find.text('前进'), findsNothing);
-    expect(find.text('刷新'), findsOneWidget);
-    expect(find.text('关闭页面'), findsOneWidget);
+    expect(find.text('刷新'), findsNothing);
+    expect(find.text('关闭页面'), findsNothing);
+    expect(find.byKey(const Key('browserSheetClosePageBtn')), findsNothing);
     expect(find.text('嗅探结果'), findsOneWidget);
     expect(find.text('3 条'), findsOneWidget);
     expect(find.text('网页模式'), findsOneWidget);
@@ -164,18 +172,14 @@ void main() {
     expect(find.text('浏览记录'), findsOneWidget);
     expect(find.text('调试诊断'), findsOneWidget);
 
-    final closeBtn = tester.widget<OutlinedButton>(
-      find.byKey(const Key('browserSheetClosePageBtn')),
-    );
-    expect(closeBtn.onPressed, isNull);
-
     await tester.tap(find.text('网页模式'));
     await tester.pumpAndSettle();
     expect(uaToggled, 1);
   });
 
-  testWidgets('showSearchEngineSheet 紧凑贴底不被状态栏遮挡，选内置引擎或保存自定义后自动关闭弹框',
-      (tester) async {
+  testWidgets('showSearchEngineSheet 使用统一 86% 高度与顶部下滑方块，选内置引擎或保存自定义后自动关闭弹框', (
+    tester,
+  ) async {
     final store = await AppSettingsStore.create();
     final controller = DownloadsController(
       gateway: FakeDownloadEngineGateway(),
@@ -202,8 +206,13 @@ void main() {
     await tester.tap(find.text('engine'));
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const Key('appBottomSheetHandle')), findsOneWidget);
+    final shellSize = tester.getSize(
+      find.byKey(const Key('appBottomSheetShell')),
+    );
+    expect(shellSize.height, closeTo(600 * 0.86, 1));
     final titleRect = tester.getRect(find.text('默认搜索引擎'));
-    expect(titleRect.top, greaterThan(200));
+    expect(titleRect.top, lessThan(200));
 
     // 选择内置搜索引擎后更新配置并自动关闭底部弹框。
     await tester.tap(find.text('DuckDuckGo'));
@@ -211,18 +220,19 @@ void main() {
     expect(controller.searchEngine.mode, SearchEngineMode.duckduckgo);
     expect(find.text('默认搜索引擎'), findsNothing);
 
-    // 再次打开选择「自定义」时保持弹框展开以便输入模板，点「保存」后自动关闭。
+    // 点击保留的「自定义」入口打开新增弹框，填写模板并保存后自动关闭底部弹框。
     await tester.tap(find.text('engine'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('自定义'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('customSearchEngineInput')), findsOneWidget);
+    expect(find.byKey(const Key('customSearchEngineDialog')), findsOneWidget);
+    expect(find.text('新增搜索引擎'), findsOneWidget);
 
     await tester.enterText(
-      find.byKey(const Key('customSearchEngineInput')),
+      find.byKey(const Key('customEngineUrlInput')),
       'https://search.example.org/?q={query}',
     );
-    await tester.tap(find.byKey(const Key('saveCustomSearchEngineBtn')));
+    await tester.tap(find.byKey(const Key('saveCustomEngineBtn')));
     await tester.pumpAndSettle();
     expect(controller.searchEngine.mode, SearchEngineMode.custom);
     expect(

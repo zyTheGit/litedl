@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:litedl/core/models/search_engine.dart';
 import 'package:litedl/features/browser/browser_more_sheet.dart';
+import 'package:litedl/features/browser/browser_search_engine_dropdown.dart';
 import 'package:litedl/features/browser/sniff_controller.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
@@ -17,11 +19,9 @@ class BrowserTopBar extends StatelessWidget {
     required this.desktopUaEnabled,
     this.canGoBack = true,
     this.canGoForward = true,
-    this.canClosePage = false,
     required this.sniff,
     required this.onSubmitted,
     required this.onClearUrl,
-    required this.onClosePage,
     required this.onToggleUa,
     required this.onBack,
     required this.onForward,
@@ -31,10 +31,14 @@ class BrowserTopBar extends StatelessWidget {
     this.onOpenBookmarks,
     this.searchEngineLabel,
     this.onOpenSearchEngine,
+    this.searchEngine = const SearchEngineConfig(),
+    this.onSelectSearchEngine,
     this.bookmarkCount = 0,
     this.historyCount = 0,
     this.onOpenMore,
     required this.onOpenDrawer,
+    this.tabCount = 1,
+    this.onOpenTabs,
   });
 
   final TextEditingController urlController;
@@ -44,18 +48,9 @@ class BrowserTopBar extends StatelessWidget {
   /// 网页历史栈是否可回退/前进：不可用时图标置灰，避免点了没反应。
   final bool canGoBack;
   final bool canGoForward;
-
-  /// 当前是否有已加载的页面（判据是页面状态，不是地址栏文本）。
-  ///
-  /// 用地址栏文本做开关会误伤：用户清空地址准备重输时，页面明明还在，
-  /// 关闭按钮却跟着变灰；反过来清空不会主动重建整条顶栏，按钮状态也会滞后。
-  final bool canClosePage;
   final SniffController sniff;
   final ValueChanged<String> onSubmitted;
   final VoidCallback onClearUrl;
-
-  /// 关闭当前页面（回空白文档）；地址栏为空时按钮置灰。
-  final VoidCallback onClosePage;
   final VoidCallback onToggleUa;
   final VoidCallback onBack;
   final VoidCallback onForward;
@@ -65,22 +60,23 @@ class BrowserTopBar extends StatelessWidget {
   final VoidCallback? onOpenBookmarks;
   final String? searchEngineLabel;
   final VoidCallback? onOpenSearchEngine;
+  final SearchEngineConfig searchEngine;
+  final ValueChanged<SearchEngineConfig>? onSelectSearchEngine;
   final int bookmarkCount;
   final int historyCount;
   final Future<void> Function(Future<void> Function() openSheet)? onOpenMore;
   final VoidCallback onOpenDrawer;
+  final int tabCount;
+  final VoidCallback? onOpenTabs;
 
   void _openMoreSheet(BuildContext context) {
     Future<void> open() => showBrowserMoreSheet(
           context,
-          canClosePage: canClosePage,
           desktopUaEnabled: desktopUaEnabled,
           sniffCount: sniff.visibleItems.length,
-          searchEngineLabel: searchEngineLabel ?? 'Google',
+          searchEngineLabel: searchEngineLabel ?? searchEngine.activeLabel,
           bookmarkCount: bookmarkCount,
           historyCount: historyCount,
-          onReload: onReload,
-          onClosePage: onClosePage,
           onOpenDrawer: onOpenDrawer,
           onToggleUa: onToggleUa,
           onOpenSearchEngine: onOpenSearchEngine,
@@ -104,44 +100,90 @@ class BrowserTopBar extends StatelessWidget {
         color: colors.bgSurface,
         border: Border(bottom: BorderSide(color: colors.borderHairline)),
       ),
-      child: Row(
-        children: [
-          _iconButton(
-            colors: colors,
-            tooltip: '后退',
-            onPressed: onBack,
-            icon: AppIconKind.back,
-            enabled: canGoBack,
-          ),
-          _iconButton(
-            colors: colors,
-            tooltip: '前进',
-            onPressed: onForward,
-            icon: AppIconKind.back,
-            flip: true,
-            enabled: canGoForward,
-          ),
-          Expanded(
-            child: SizedBox(
-              height: 44,
-              child: _AddressTextField(
-                controller: urlController,
-                focusNode: urlFocusNode,
-                onSubmitted: onSubmitted,
-                onClearUrl: onClearUrl,
-                onReload: onReload,
+      child: ListenableBuilder(
+        listenable: urlFocusNode,
+        builder: (context, _) {
+          final focused = urlFocusNode.hasFocus;
+          return Row(
+            children: [
+              if (!focused) ...[
+                _iconButton(
+                  colors: colors,
+                  tooltip: '后退',
+                  onPressed: onBack,
+                  icon: AppIconKind.back,
+                  enabled: canGoBack,
+                ),
+                _iconButton(
+                  colors: colors,
+                  tooltip: '前进',
+                  onPressed: onForward,
+                  icon: AppIconKind.back,
+                  flip: true,
+                  enabled: canGoForward,
+                ),
+              ],
+              Expanded(
+                key: const ValueKey('browserAddressArea'),
+                child: SizedBox(
+                  height: 44,
+                  child: _AddressTextField(
+                    controller: urlController,
+                    focusNode: urlFocusNode,
+                    focused: focused,
+                    searchEngine: searchEngine,
+                    showEngineSelector:
+                        focused && onSelectSearchEngine != null,
+                    onSelectSearchEngine: onSelectSearchEngine,
+                    onSubmitted: onSubmitted,
+                    onClearUrl: onClearUrl,
+                    onReload: onReload,
+                  ),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(width: 2),
-          IconButton(
-            key: const Key('browserMoreMenuBtn'),
-            tooltip: '更多操作',
-            onPressed: () => _openMoreSheet(context),
-            icon: AppIcon(AppIconKind.more, size: 20, color: colors.textPrimary),
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-          ),
-        ],
+              if (onOpenTabs != null)
+                IconButton(
+                  key: const Key('browserTabsBtn'),
+                  tooltip: '标签页',
+                  onPressed: onOpenTabs,
+                  padding: EdgeInsets.zero,
+                  icon: Container(
+                    width: 24,
+                    height: 24,
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: colors.textPrimary, width: 1.75),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '$tabCount',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: AppTypography.tabular(
+                            AppTypography.metaMedium.copyWith(
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                ),
+              const SizedBox(width: 2),
+              IconButton(
+                key: const Key('browserMoreMenuBtn'),
+                tooltip: '更多操作',
+                onPressed: () => _openMoreSheet(context),
+                icon: AppIcon(AppIconKind.more, size: 20, color: colors.textPrimary),
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -170,10 +212,16 @@ class BrowserTopBar extends StatelessWidget {
 }
 
 /// 网址输入框：仅在「失焦 → 获焦」时全选，已获焦后单击可按预期定位光标。
+///
+/// 获焦态左侧嵌入搜索引擎下拉按钮（参考手机 Firefox），右侧保留清空/刷新热区。
 class _AddressTextField extends StatefulWidget {
   const _AddressTextField({
     required this.controller,
     required this.focusNode,
+    required this.focused,
+    required this.searchEngine,
+    required this.showEngineSelector,
+    required this.onSelectSearchEngine,
     required this.onSubmitted,
     required this.onClearUrl,
     required this.onReload,
@@ -181,6 +229,10 @@ class _AddressTextField extends StatefulWidget {
 
   final TextEditingController controller;
   final FocusNode focusNode;
+  final bool focused;
+  final SearchEngineConfig searchEngine;
+  final bool showEngineSelector;
+  final ValueChanged<SearchEngineConfig>? onSelectSearchEngine;
   final ValueChanged<String> onSubmitted;
   final VoidCallback onClearUrl;
   final VoidCallback onReload;
@@ -227,71 +279,96 @@ class _AddressTextFieldState extends State<_AddressTextField> {
       }
     }
     _wasFocused = hasFocus;
-    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return ValueListenableBuilder<TextEditingValue>(
-      valueListenable: widget.controller,
-      builder: (context, value, _) {
-        return TextField(
-          controller: widget.controller,
-          focusNode: widget.focusNode,
-          maxLines: 1,
-          textInputAction: TextInputAction.go,
-          onTap: () =>
-              SystemChannels.textInput.invokeMethod<void>('TextInput.show').ignore(),
-          onSubmitted: widget.onSubmitted,
-          style: AppTypography.body.copyWith(color: colors.textPrimary),
-          decoration: InputDecoration(
-            hintText: '输入网址或搜索关键词',
-            hintStyle: AppTypography.body.copyWith(color: colors.textMuted),
-            isDense: true,
-            contentPadding:
-                const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-            filled: true,
-            fillColor: colors.bgSecondary,
-            // 获焦且有内容时显示一键清空，其余状态显示内嵌刷新，热区 44×44。
-            suffixIcon: widget.focusNode.hasFocus && value.text.isNotEmpty
-                ? IconButton(
-                    tooltip: '清空地址',
-                    onPressed: widget.onClearUrl,
-                    padding: EdgeInsets.zero,
-                    icon: AppIcon(
-                      AppIconKind.close,
-                      size: 18,
-                      color: colors.textMuted,
-                    ),
-                    constraints:
-                        const BoxConstraints(minWidth: 44, minHeight: 44),
-                  )
-                : IconButton(
-                    tooltip: '刷新',
-                    onPressed: widget.onReload,
-                    padding: EdgeInsets.zero,
-                    icon: AppIcon(
-                      AppIconKind.retry,
-                      size: 18,
-                      color: colors.textMuted,
-                    ),
-                    constraints:
-                        const BoxConstraints(minWidth: 44, minHeight: 44),
-                  ),
-            suffixIconConstraints:
-                const BoxConstraints(minWidth: 44, minHeight: 44),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide.none,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.bgSecondary,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: widget.focused ? colors.accent : Colors.transparent,
+        ),
+      ),
+      child: Row(
+        children: [
+          if (widget.showEngineSelector && widget.onSelectSearchEngine != null) ...[
+            BrowserSearchEngineDropdown(
+              config: widget.searchEngine,
+              onSelected: widget.onSelectSearchEngine!,
             ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: colors.accent),
+            Container(
+              width: 1,
+              height: 20,
+              color: colors.borderHairline,
+            ),
+          ],
+          Expanded(
+            child: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: widget.controller,
+              builder: (context, value, _) {
+                return TextField(
+                  controller: widget.controller,
+                  focusNode: widget.focusNode,
+                  maxLines: 1,
+                  textInputAction: TextInputAction.go,
+                  onTap: () => SystemChannels.textInput
+                      .invokeMethod<void>('TextInput.show')
+                      .ignore(),
+                  onSubmitted: widget.onSubmitted,
+                  style: AppTypography.body.copyWith(color: colors.textPrimary),
+                  decoration: InputDecoration(
+                    hintText: '输入网址或搜索关键词',
+                    hintStyle:
+                        AppTypography.body.copyWith(color: colors.textMuted),
+                    isDense: true,
+                    contentPadding:
+                        const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                    filled: false,
+                    // 获焦且有内容时显示一键清空，其余状态显示内嵌刷新，热区 44×44。
+                    suffixIcon: widget.focusNode.hasFocus && value.text.isNotEmpty
+                        ? IconButton(
+                            tooltip: '清空地址',
+                            onPressed: widget.onClearUrl,
+                            padding: EdgeInsets.zero,
+                            icon: AppIcon(
+                              AppIconKind.close,
+                              size: 18,
+                              color: colors.textMuted,
+                            ),
+                            constraints: const BoxConstraints(
+                              minWidth: 44,
+                              minHeight: 44,
+                            ),
+                          )
+                        : IconButton(
+                            tooltip: '刷新',
+                            onPressed: widget.onReload,
+                            padding: EdgeInsets.zero,
+                            icon: AppIcon(
+                              AppIconKind.retry,
+                              size: 18,
+                              color: colors.textMuted,
+                            ),
+                            constraints: const BoxConstraints(
+                              minWidth: 44,
+                              minHeight: 44,
+                            ),
+                          ),
+                    suffixIconConstraints:
+                        const BoxConstraints(minWidth: 44, minHeight: 44),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                );
+              },
             ),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 }

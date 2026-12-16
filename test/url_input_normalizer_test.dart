@@ -42,8 +42,31 @@ void main() {
         customTemplate: 'https://search.example.com/?q={query}&ia=web',
       );
       expect(
-        UrlInputNormalizer.normalize('flutter', desktopUa: false, searchEngine: customTpl),
+        UrlInputNormalizer.normalize(
+          'flutter',
+          desktopUa: false,
+          searchEngine: customTpl,
+        ),
         'https://search.example.com/?q=flutter&ia=web',
+      );
+    });
+
+    test('自定义引擎默认图标兜底、非法模板回退 Google', () {
+      const config = SearchEngineConfig(mode: SearchEngineMode.custom);
+      expect(config.customIconPath, '');
+      expect(config.customDisplayName, '自定义');
+      expect(SearchEngineConfig.isValidTemplate(''), isFalse);
+      expect(
+        SearchEngineConfig.isValidTemplate('ftp://a.com?q={query}'),
+        isFalse,
+      );
+      expect(
+        SearchEngineConfig.isValidTemplate('https://a.com?q={query}'),
+        isTrue,
+      );
+      expect(
+        config.buildSearchUrl('电影', desktopUa: false),
+        '${SearchEngineConfig.googlePrefix}${Uri.encodeComponent('电影')}',
       );
     });
 
@@ -85,7 +108,10 @@ void main() {
         'https://m.baidu.com',
       );
       expect(
-        UrlInputNormalizer.normalize('www.baidu.com/s?wd=abc', desktopUa: false),
+        UrlInputNormalizer.normalize(
+          'www.baidu.com/s?wd=abc',
+          desktopUa: false,
+        ),
         'https://m.baidu.com/s?wd=abc',
       );
       expect(
@@ -102,36 +128,53 @@ void main() {
     });
 
     test('子域名站点映射到对应移动域名', () {
-      expect(UrlInputNormalizer.toMobileUrl('https://v.qq.com/x/cover.html'),
-          'https://m.v.qq.com/x/cover.html');
+      expect(
+        UrlInputNormalizer.toMobileUrl('https://v.qq.com/x/cover.html'),
+        'https://m.v.qq.com/x/cover.html',
+      );
     });
 
     test('已是移动站或不在白名单时保持原样', () {
-      expect(UrlInputNormalizer.toMobileUrl('https://m.baidu.com'),
-          'https://m.baidu.com');
-      expect(UrlInputNormalizer.toMobileUrl('https://www.example.com/a'),
-          'https://www.example.com/a');
+      expect(
+        UrlInputNormalizer.toMobileUrl('https://m.baidu.com'),
+        'https://m.baidu.com',
+      );
+      expect(
+        UrlInputNormalizer.toMobileUrl('https://www.example.com/a'),
+        'https://www.example.com/a',
+      );
       expect(UrlInputNormalizer.toMobileUrl('about:blank'), 'about:blank');
     });
 
     test('mobileHost 只认「基名」表，未收录的 www 不猜测', () {
-      expect(UrlInputNormalizer.mobileHost('www.bilibili.com'), 'm.bilibili.com');
+      expect(
+        UrlInputNormalizer.mobileHost('www.bilibili.com'),
+        'm.bilibili.com',
+      );
       expect(UrlInputNormalizer.mobileHost('bilibili.com'), 'm.bilibili.com');
       expect(UrlInputNormalizer.mobileHost('m.bilibili.com'), isNull);
       expect(UrlInputNormalizer.mobileHost('www.unknown-site.com'), isNull);
     });
 
     test('切回桌面版时移动站还原为桌面站', () {
-      expect(UrlInputNormalizer.toDesktopUrl('https://m.baidu.com/s?wd=a'),
-          'https://www.baidu.com/s?wd=a');
+      expect(
+        UrlInputNormalizer.toDesktopUrl('https://m.baidu.com/s?wd=a'),
+        'https://www.baidu.com/s?wd=a',
+      );
       // 基名自带子域的还原为键本身，不补 www。
-      expect(UrlInputNormalizer.toDesktopUrl('https://m.v.qq.com/x'),
-          'https://v.qq.com/x');
+      expect(
+        UrlInputNormalizer.toDesktopUrl('https://m.v.qq.com/x'),
+        'https://v.qq.com/x',
+      );
       // 非移动站与非白名单移动站保持原样。
-      expect(UrlInputNormalizer.toDesktopUrl('https://www.baidu.com'),
-          'https://www.baidu.com');
-      expect(UrlInputNormalizer.toDesktopUrl('https://m.example.com'),
-          'https://m.example.com');
+      expect(
+        UrlInputNormalizer.toDesktopUrl('https://www.baidu.com'),
+        'https://www.baidu.com',
+      );
+      expect(
+        UrlInputNormalizer.toDesktopUrl('https://m.example.com'),
+        'https://m.example.com',
+      );
     });
   });
 }

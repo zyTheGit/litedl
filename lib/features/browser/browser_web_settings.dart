@@ -37,9 +37,11 @@ InAppWebViewSettings buildBrowserSettings({
     horizontalScrollBarEnabled: false,
     scrollBarStyle: ScrollBarStyle.SCROLLBARS_OUTSIDE_OVERLAY,
     overScrollMode: OverScrollMode.NEVER,
-    // 关闭 Hybrid Composition：使用 Texture Layer 合成 WebView，避免打开底部抽屉或预览弹窗时
-    // 触发 FlutterImageView 叠层与 Android 视图同步，消除滑入/淡出动画掉帧。
-    useHybridComposition: false,
+    // 开启 Hybrid Composition：让网页文本选区使用 Android 系统原生 ActionMode 与
+    // 选区手柄（可拖动调整选区、浮条自动定位）。纹理合成下插件会自行替换系统
+    // ActionMode，并用内置 HorizontalScrollView 绘制浮条，导致浮条出现横向滚动条
+    // 且原生选区手柄无法拖动。抽屉/弹窗期间底层 WebView 仍由生命周期守卫暂停。
+    useHybridComposition: true,
   );
   applyBrowserViewportMode(settings, desktop: desktopMode);
   applyBrowserDarkSettings(settings, isDark);

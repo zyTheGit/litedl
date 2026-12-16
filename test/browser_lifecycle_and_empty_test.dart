@@ -131,7 +131,7 @@ void main() {
     await tester.pump();
     expect(FocusManager.instance.primaryFocus, isNotNull);
 
-    // 提交网址后才挂载 WebView，顶栏「关闭页面」可点
+    // 提交网址后才挂载 WebView，可通过标签页总览关闭当前页面
     await tester.enterText(find.byType(TextField), 'example.com/video');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
@@ -139,9 +139,11 @@ void main() {
     expect(find.byType(BrowserEmptyState), findsNothing);
     expect(find.byType(WebViewUnavailable), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('browserMoreMenuBtn')));
+    await tester.tap(find.byKey(const Key('browserTabsBtn')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('关闭页面'));
+    await tester.tap(find.byKey(const ValueKey('browserTabClose_tab_1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tabsSheetCloseBtn')));
     await tester.pumpAndSettle();
 
     expect(find.byType(BrowserEmptyState), findsOneWidget);

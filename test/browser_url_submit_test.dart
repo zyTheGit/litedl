@@ -363,10 +363,12 @@ void main() {
       fakePlatform.lastWidget!.triggerCreated();
       await tester.pump();
 
-      await tester.tap(find.byKey(const Key('browserMoreMenuBtn')));
+      await tester.tap(find.byKey(const Key('browserTabsBtn')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('关闭页面'));
-      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('browserTabClose_tab_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tabsSheetCloseBtn')));
+      await tester.pumpAndSettle();
       expect(find.byType(BrowserEmptyState), findsOneWidget);
       expect(_addressText(tester), '');
 

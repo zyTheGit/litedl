@@ -7,6 +7,7 @@ import 'package:litedl/features/browser/sniff_rule_dialog.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/downloads/task_sheet.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
+import 'package:litedl/shared/widgets/app_bottom_sheet.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
 import 'package:litedl/shared/widgets/app_toggle.dart';
 
@@ -157,27 +158,11 @@ Future<void> showSniffDrawer(
   required SniffController sniff,
   required DownloadsController downloads,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: context.appColors.scrim,
-    builder: (sheetCtx) {
-      final maxHeight = MediaQuery.sizeOf(sheetCtx).height * 0.86;
-      return Container(
-        height: maxHeight,
-        decoration: BoxDecoration(
-          color: sheetCtx.appColors.bgSurface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-          border: Border(
-            top: BorderSide(color: sheetCtx.appColors.borderHairline),
-          ),
-        ),
-        child: RepaintBoundary(
-          child: SniffDrawerPanel(sniff: sniff, downloads: downloads),
-        ),
-      );
-    },
+    builder: (_) => RepaintBoundary(
+      child: SniffDrawerPanel(sniff: sniff, downloads: downloads),
+    ),
   );
 }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:litedl/features/browser/browser_bookmarks_store.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
+import 'package:litedl/shared/widgets/app_bottom_sheet.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
 
 /// 弹出浏览器书签底部面板，点击条目返回选中的 URL。
@@ -10,29 +11,13 @@ Future<String?> showBrowserBookmarksSheet(
   String? currentUrl,
   String? currentTitle,
 }) {
-  return showModalBottomSheet<String>(
+  return showAppBottomSheet<String>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: context.appColors.scrim,
-    builder: (sheetCtx) {
-      final maxHeight = MediaQuery.of(sheetCtx).size.height * 0.86;
-      return Container(
-        height: maxHeight,
-        decoration: BoxDecoration(
-          color: sheetCtx.appColors.bgSurface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-          border: Border(
-            top: BorderSide(color: sheetCtx.appColors.borderHairline),
-          ),
-        ),
-        child: BrowserBookmarksPanel(
-          store: store,
-          currentUrl: currentUrl,
-          currentTitle: currentTitle,
-        ),
-      );
-    },
+    builder: (_) => BrowserBookmarksPanel(
+      store: store,
+      currentUrl: currentUrl,
+      currentTitle: currentTitle,
+    ),
   );
 }
 

@@ -254,7 +254,7 @@ void main() {
   test('buildAppTheme instances are value-equal across calls', () {
     expect(buildAppTheme(Brightness.light), equals(buildAppTheme(Brightness.light)));
     expect(buildAppTheme(Brightness.dark), equals(buildAppTheme(Brightness.dark)));
-    expect(buildBrowserSettings(isDark: true).useHybridComposition, isFalse);
+    expect(buildBrowserSettings(isDark: true).useHybridComposition, isTrue);
   });
 
   test('DownloadsController deduplicates identical snapshots and versions filter rules', () async {

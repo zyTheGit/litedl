@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
+import 'package:litedl/shared/widgets/app_bottom_sheet.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
 
 /// 跨站弹窗「加黑此域名」的落点：预填域名、可改关键字后再确认。
@@ -9,10 +10,8 @@ Future<String?> showBlockDomainSheet(
   BuildContext context, {
   required String defaultKeyword,
 }) {
-  return showModalBottomSheet<String>(
+  return showAppBottomSheet<String>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
     builder: (_) => _BlockDomainSheet(initialKeyword: defaultKeyword),
   );
 }
@@ -63,12 +62,12 @@ class _BlockDomainSheetState extends State<_BlockDomainSheet> {
     final colors = context.appColors;
     return SafeArea(
       top: false,
-      child: Container(
-        padding: EdgeInsets.fromLTRB(20, 16, 20, 16 + MediaQuery.viewInsetsOf(context).bottom),
-        decoration: BoxDecoration(
-          color: colors.bgSurface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          border: Border.all(color: colors.borderHairline),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
