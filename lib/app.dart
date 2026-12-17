@@ -10,6 +10,8 @@ import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/downloads/downloads_page.dart';
 import 'package:litedl/features/settings/app_lock_gate.dart';
 import 'package:litedl/features/settings/settings_page.dart';
+import 'package:litedl/features/settings/update_controller.dart';
+import 'package:litedl/features/settings/update_prompt_host.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 import 'package:litedl/shared/widgets/app_icons.dart';
 
@@ -17,11 +19,13 @@ class LiteDlApp extends StatefulWidget {
   const LiteDlApp({
     super.key,
     required this.controller,
+    this.updateController,
     this.onExitApp,
     this.onClearBrowserCache,
   });
 
   final DownloadsController controller;
+  final UpdateController? updateController;
   final Future<void> Function()? onExitApp;
   final Future<void> Function()? onClearBrowserCache;
 
@@ -32,6 +36,7 @@ class LiteDlApp extends StatefulWidget {
 class _LiteDlAppState extends State<LiteDlApp> {
   static final ThemeData _lightTheme = buildAppTheme(Brightness.light);
   static final ThemeData _darkTheme = buildAppTheme(Brightness.dark);
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   late ThemeMode _themeMode = widget.controller.themeMode;
 
@@ -69,15 +74,26 @@ class _LiteDlAppState extends State<LiteDlApp> {
     return MaterialApp(
       title: 'LiteDL',
       debugShowCheckedModeBanner: false,
+      navigatorKey: _navigatorKey,
       themeMode: _themeMode,
       theme: _lightTheme,
       darkTheme: _darkTheme,
-      builder: (context, child) => AppLockGate(
-        controller: widget.controller,
-        child: child ?? const SizedBox.shrink(),
-      ),
+      builder: (context, child) {
+        final locked = AppLockGate(
+          controller: widget.controller,
+          child: child ?? const SizedBox.shrink(),
+        );
+        final updateController = widget.updateController;
+        if (updateController == null) return locked;
+        return UpdatePromptHost(
+          controller: updateController,
+          navigatorKey: _navigatorKey,
+          child: locked,
+        );
+      },
       home: _MainShell(
         controller: widget.controller,
+        updateController: widget.updateController,
         onExitApp: widget.onExitApp ?? SystemNavigator.pop,
         onClearBrowserCache: widget.onClearBrowserCache ?? clearBrowserCache,
       ),
@@ -88,11 +104,13 @@ class _LiteDlAppState extends State<LiteDlApp> {
 class _MainShell extends StatefulWidget {
   const _MainShell({
     required this.controller,
+    required this.updateController,
     required this.onExitApp,
     required this.onClearBrowserCache,
   });
 
   final DownloadsController controller;
+  final UpdateController? updateController;
   final Future<void> Function() onExitApp;
   final Future<void> Function() onClearBrowserCache;
 
@@ -202,6 +220,7 @@ class _MainShellState extends State<_MainShell> {
                   ),
                   SettingsPage(
                     controller: widget.controller,
+                    updateController: widget.updateController,
                     isActive: _tabIndex == 2,
                   ),
                 ],

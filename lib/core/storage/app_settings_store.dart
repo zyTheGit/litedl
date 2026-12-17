@@ -45,6 +45,8 @@ class AppSettingsStore {
   static const _kSearchEngineCustomName = 'cfg_search_engine_custom_name';
   static const _kSearchEngineCustomIconPath =
       'cfg_search_engine_custom_icon_path';
+  static const _kAutoUpdateCheck = 'cfg_auto_update_check';
+  static const _kSkippedUpdateVersion = 'cfg_skipped_update_version';
 
   EngineConfig loadConfig() {
     return EngineConfig(
@@ -186,6 +188,19 @@ class AppSettingsStore {
       config.customIconPath.trim(),
     );
   }
+
+  /// 自动检查应用更新，默认开启。
+  bool loadAutoUpdateCheck() => _prefs.getBool(_kAutoUpdateCheck) ?? true;
+
+  Future<void> saveAutoUpdateCheck(bool value) =>
+      _prefs.setBool(_kAutoUpdateCheck, value);
+
+  /// 用户选择「忽略此版本」时记录的 versionCode（0 表示未忽略）。
+  int loadSkippedUpdateVersion() =>
+      _prefs.getInt(_kSkippedUpdateVersion) ?? 0;
+
+  Future<void> saveSkippedUpdateVersion(int versionCode) =>
+      _prefs.setInt(_kSkippedUpdateVersion, versionCode);
 
   String _encodeRules(List<FilterRule> rules) =>
       jsonEncode(rules.map((r) => r.toMap()).toList());

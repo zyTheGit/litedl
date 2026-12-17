@@ -9,16 +9,20 @@ import 'package:litedl/features/settings/network_settings_section.dart';
 import 'package:litedl/features/settings/settings_anchor_bar.dart';
 import 'package:litedl/features/settings/sniff_settings_section.dart';
 import 'package:litedl/features/settings/system_settings_section.dart';
+import 'package:litedl/features/settings/update_controller.dart';
+import 'package:litedl/features/settings/update_settings_section.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
     required this.controller,
+    this.updateController,
     this.isActive = false,
   });
 
   final DownloadsController controller;
+  final UpdateController? updateController;
   final bool isActive;
 
   @override
@@ -289,6 +293,12 @@ class _SettingsPageState extends State<SettingsPage>
                             _toggleAppLock(context, value),
                       ),
                     ),
+                    if (widget.updateController != null) ...[
+                      const SizedBox(height: 16),
+                      UpdateSettingsSection(
+                        controller: widget.updateController!,
+                      ),
+                    ],
                   ],
                 ),
               ),

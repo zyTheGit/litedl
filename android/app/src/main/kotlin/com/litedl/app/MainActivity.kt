@@ -46,6 +46,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingSearchIconResult: MethodChannel.Result? = null
     private val appLockHelper by lazy { AppLockHelper(this) }
     private val webViewCacheStore by lazy { WebViewCacheStore(cacheDir, filesDir.parentFile) }
+    private var updateChannel: UpdateChannel? = null
 
     /**
      * SAF 目录选择：允许用户选择自定义保存目录并持久化授权。
@@ -283,6 +284,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
 
         PlayerControlChannel(this, flutterEngine)
+        updateChannel = UpdateChannel(this, flutterEngine)
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
             .setStreamHandler(object : EventChannel.StreamHandler {
@@ -314,6 +316,8 @@ class MainActivity : FlutterFragmentActivity() {
         pendingSearchIconResult = null
         // 页面销毁时结束未完成的验证回调，避免 Dart Future 永久挂起。
         appLockHelper.settle(false)
+        updateChannel?.dispose()
+        updateChannel = null
         mainScope.cancel()
         super.onDestroy()
     }

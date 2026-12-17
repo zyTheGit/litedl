@@ -144,6 +144,44 @@ jobs:
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk "release-assets/LiteDL-${TAG_NAME}-x86_64.apk"
           ls -lh release-assets
 
+      # 客户端自动更新清单：App 通过 releases/latest/download/update.json 轮询最新正式版，
+      # versionCode 必须取自 pubspec.yaml（tag 只有 versionName），否则无法判断新旧。
+      - name: Generate update manifest
+        shell: bash
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          version_name="${TAG_NAME#v}"
+          version_code=$(grep -E '^version:' pubspec.yaml | head -n1 | sed -E 's/^version:[[:space:]]*[^+]+(\+([0-9]+))?.*/\2/')
+          if ! [[ "$version_code" =~ ^[0-9]+$ ]]; then
+            echo "::error::无法从 pubspec.yaml 解析 versionCode（期望 version: <name>+<code>）"
+            exit 1
+          fi
+          asset_base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}"
+          apk_entry() {
+            local abi="$1"
+            local file="release-assets/LiteDL-${TAG_NAME}-${abi}.apk"
+            if [ ! -f "$file" ]; then
+              echo "::error::未找到安装包 $file"
+              exit 1
+            fi
+            local sha size
+            sha=$(sha256sum "$file" | cut -d' ' -f1)
+            size=$(stat -c '%s' "$file")
+            printf '"%s":{"url":"%s/%s","sha256":"%s","size":%s}' \
+              "$abi" "$asset_base" "$(basename "$file")" "$sha" "$size"
+          }
+          # 注解 tag 的正文即更新说明；轻量 tag 为空字符串，客户端会回退默认文案。
+          changelog=$(git for-each-ref "refs/tags/${TAG_NAME}" --format='%(contents)')
+          jq -n \
+            --arg versionName "$version_name" \
+            --argjson versionCode "$version_code" \
+            --arg changelog "$changelog" \
+            --argjson apks "{$(apk_entry arm64-v8a),$(apk_entry armeabi-v7a),$(apk_entry x86_64)}" \
+            '{versionName: $versionName, versionCode: $versionCode, changelog: $changelog, apks: $apks}' \
+            > release-assets/update.json
+          cat release-assets/update.json
+
       - name: Publish GitHub Release
         shell: bash
         env:
@@ -161,7 +199,7 @@ jobs:
           for asset in "${assets[@]}"; do
             printf '%s  %s\n' "$(sha256sum "$asset" | cut -d' ' -f1)" "$(basename "$asset")" >> SHA256SUMS.txt
           done
-          upload_files=("${assets[@]}" SHA256SUMS.txt)
+          upload_files=("${assets[@]}" release-assets/update.json SHA256SUMS.txt)
 
           prerelease=()
           case "$TAG_NAME" in
