@@ -1,5 +1,16 @@
 # 变更说明
 
+## 2026-12-17 · v1.0.2 应用内自动更新
+
+- 发版工作流在 GitHub Releases 追加 `update.json`（versionName、versionCode、更新说明及三个 ABI 安装包地址与 SHA-256），作为客户端轮询的唯一版本源。
+- 新增应用内更新：启动时、回到前台时检查更新，并每 6 小时轮询；发现新版本后显示本地通知与应用内弹窗，展示更新说明、下载进度，支持下载校验、忽略此版本与自动检查开关。
+- 安装包按设备 ABI 自动选型，下载至应用私有缓存并校验 SHA-256，校验失败自动删除；通过 FileProvider 调起系统安装器，安装权限缺失时引导至「安装未知应用」设置并在返回后继续。
+- 版本比较以 `versionCode` 为准，避免 `1.0.10`/`1.0.9` 字符串比较错误；自动检查静默失败，手动检查可查看错误并重试。
+- 验证：`flutter analyze` 无问题；`flutter test` 全部通过；`:app:testDebugUnitTest --tests "com.litedl.app.*" -x compileFlutterBuildDebug` 通过；release APK 构建成功且 arm64-v8a 体积 ≤ 18 MiB。
+- 限制：安装最后一步必须由用户在系统安装页确认，不支持静默安装；仅同签名版本可覆盖安装；当前 v1.0.1 无 `update.json`，需发布本次 v1.0.2 后旧版才可检出更新。回滚需撤销 `update.json` 生成、UpdateChannel 原生层与 Dart 更新模块。
+
+---
+
 ## 2026-12-09 — Android P1 体验补齐
 
 - 新增剪贴板视频链接检测开关；应用回到前台时识别 `.m3u8`、`.mp4`、`.mkv` 链接，并提供创建任务入口。启用应用锁时跳过剪贴板读取。
