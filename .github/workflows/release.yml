@@ -171,8 +171,10 @@ jobs:
             printf '"%s":{"url":"%s/%s","sha256":"%s","size":%s}' \
               "$abi" "$asset_base" "$(basename "$file")" "$sha" "$size"
           }
-          # 注解 tag 的正文即更新说明；轻量 tag 为空字符串，客户端会回退默认文案。
+          # 更新说明取 tag 正文；CI 检出下 %(contents) 可能返回 commit 消息（含"发布：vX.Y.Z"标题行）。
+          # 统一剥掉可选的发布标题行及紧随空行：输入为 commit 消息时得到纯正文，输入已是 tag 正文时保持不变。
           changelog=$(git for-each-ref "refs/tags/${TAG_NAME}" --format='%(contents)')
+          changelog=$(printf '%s\n' "$changelog" | sed '1{/^发布：v/d;}' | sed '1{/^[[:space:]]*$/d;}')
           jq -n \
             --arg versionName "$version_name" \
             --argjson versionCode "$version_code" \
