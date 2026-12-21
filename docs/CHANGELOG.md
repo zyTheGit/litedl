@@ -1,5 +1,13 @@
 # 变更说明
 
+## 2026-12-21 · v1.0.4 修复应用内更新版本号比较
+
+- 根因：Flutter `--split-per-abi` 构建会给 APK 的 versionCode 叠加 `abiVersionCode * 1000`（armeabi-v7a +1000、arm64-v8a +2000、x86_64 +4000），设备 `PackageManager` 上报 `2003`，而 `update.json` 写的是 pubspec 基础值 `4`，`4 > 2003` 恒为假，客户端一直判定「已是最新」，无法发现 v1.0.3 及后续版本。
+- 客户端：新增 `normalizeVersionCode`（`raw % 1000` 还原基础版本号），`UpdateManifest.tryParse` 与 `MethodChannelUpdateGateway.getCurrentVersion` 均在入口归一化，清单与设备版本号统一按基础 versionCode 比较；基础 versionCode 须保持在 1..999。
+- 发版工作流：`update.json.versionCode` 改为 `4000 + 基础 versionCode`（v1.0.4 为 `4005`），使未升级的 v1.0.2（原始 1003/2003/4003）与 v1.0.3（1004/2004/4004）旧客户端直接比较原始 versionCode 也能识别本次更新；verify 作业新增基础 versionCode 处于 1..999 的校验。
+- 兼容性：v1.0.3 及更早 APK 内的旧比较逻辑无法修改，本次通过更新清单让旧客户端直达 v1.0.4；安装 v1.0.4 后按归一化比较，不再重复提示同一版本。
+- 验证：`flutter analyze` 无问题；`flutter test` 326 项全部通过（新增清单偏移归一化、网关剥离 ABI 偏移与控制器识别 v1.0.4 用例）；Gradle 单测与 arm64 APK 体积门禁见发布记录。
+
 ## 2026-12-21 · v1.0.3 退出清理与画质修复
 
 - 退出清理与「清理并退出」在清除网页缓存的同时清除 Cookie 与站点数据，确认弹窗文案明确标注含 Cookie 与登录态；缓存、Cookie/站点数据与浏览记录三项独立清理，单项失败不阻断退出。
