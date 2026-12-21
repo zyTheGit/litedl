@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:litedl/core/models/update_manifest.dart';
 
 /// 当前安装包版本信息（来自 Android `PackageManager`）。
 class AppVersionInfo {
@@ -7,6 +8,8 @@ class AppVersionInfo {
   static const unknown = AppVersionInfo(versionName: '', versionCode: 0);
 
   final String versionName;
+
+  /// 基础 versionCode（已剥离 Flutter 分 ABI 构建叠加的 abiVersionCode * 1000 偏移）。
   final int versionCode;
 
   bool get isKnown => versionCode > 0;
@@ -54,7 +57,7 @@ class MethodChannelUpdateGateway implements UpdateGateway {
       final code = raw['versionCode'];
       return AppVersionInfo(
         versionName: name is String ? name : '',
-        versionCode: code is num ? code.toInt() : 0,
+        versionCode: code is num ? normalizeVersionCode(code.toInt()) : 0,
       );
     } on MissingPluginException {
       return AppVersionInfo.unknown;

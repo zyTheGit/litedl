@@ -26,6 +26,12 @@ class UpdateApkAsset {
   }
 }
 
+/// 取基础 versionCode：Flutter `--split-per-abi` 会给 APK 的 versionCode 叠加
+/// `abiVersionCode * 1000`（armeabi-v7a +1000、arm64-v8a +2000、x86_64 +4000），
+/// 所以设备上报的原始 versionCode 与 pubspec 的基础值不一致；清单也带 +4000 偏移以
+/// 兼容旧版客户端。统一只取千位以下作比较，基础 versionCode 须保持在 1..999。
+int normalizeVersionCode(int raw) => raw <= 0 ? raw : raw % 1000;
+
 /// 应用更新清单：`versionCode` 是判断新旧的唯一依据，`versionName` 仅用于展示。
 class UpdateManifest {
   const UpdateManifest({
@@ -49,6 +55,8 @@ class UpdateManifest {
       final versionCode = decoded['versionCode'];
       if (versionName is! String || versionName.trim().isEmpty) return null;
       if (versionCode is! num || versionCode.toInt() <= 0) return null;
+      final normalizedCode = normalizeVersionCode(versionCode.toInt());
+      if (normalizedCode <= 0) return null;
       final changelog = decoded['changelog'];
       final apks = <String, UpdateApkAsset>{};
       final rawApks = decoded['apks'];
@@ -60,7 +68,7 @@ class UpdateManifest {
       }
       return UpdateManifest(
         versionName: versionName.trim(),
-        versionCode: versionCode.toInt(),
+        versionCode: normalizedCode,
         changelog: changelog is String ? changelog.trim() : '',
         apks: Map.unmodifiable(apks),
       );

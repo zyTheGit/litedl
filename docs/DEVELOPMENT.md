@@ -58,6 +58,8 @@ flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build
 2. 创建保留 Markdown 标题的附注 Tag（`git tag -a --cleanup=verbatim v<versionName> -F release-notes.md`）；
 3. 推送分支与 Tag（`git push origin master` 与 `git push origin v<versionName>`），由 [release.yml](../.github/workflows/release.yml) 自动跑完校验并发布至 GitHub Releases；完整规范见 [litedl-release 技能](../.agents/skills/litedl-release/SKILL.md)。
 
+> **版本号约定**：`<versionCode>`（build number）须保持在 **1..999**。Flutter `--split-per-abi` 会给 APK 的 versionCode 叠加 `abiVersionCode * 1000`（armeabi-v7a +1000、arm64-v8a +2000、x86_64 +4000），设备 `PackageManager` 读到的是叠加后的值。发版工作流在 `update.json` 写入 `4000 + versionCode`（如 `1.0.4+5` → `4005`）以兼容直接比较原始 versionCode 的旧客户端；客户端更新比较统一按 `versionCode % 1000` 还原基础版本号。
+
 ---
 
 ## 相关文档

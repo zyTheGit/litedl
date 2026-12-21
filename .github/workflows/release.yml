@@ -48,6 +48,13 @@ jobs:
             exit 1
           fi
           echo "pubspec.yaml versionName = $actual (matches $TAG_NAME)"
+          # 基础 versionCode 必须 < 1000：客户端按 versionCode % 1000 剥离 Flutter 分 ABI 偏移。
+          base_code=$(grep -E '^version:' pubspec.yaml | head -n1 | sed -E 's/^version:[[:space:]]*[^+]*\+([0-9]+).*/\1/')
+          if ! [[ "$base_code" =~ ^[0-9]+$ ]] || [ "$base_code" -lt 1 ] || [ "$base_code" -gt 999 ]; then
+            echo "::error::pubspec.yaml 的 versionCode（+ 后的 build number）必须在 1..999 之间，当前为 '${base_code:-<empty>}'"
+            exit 1
+          fi
+          echo "pubspec.yaml base versionCode = $base_code"
 
       - name: Flutter analyze
         run: flutter analyze
@@ -152,11 +159,17 @@ jobs:
           TAG_NAME: ${{ github.ref_name }}
         run: |
           version_name="${TAG_NAME#v}"
-          version_code=$(grep -E '^version:' pubspec.yaml | head -n1 | sed -E 's/^version:[[:space:]]*[^+]+(\+([0-9]+))?.*/\2/')
-          if ! [[ "$version_code" =~ ^[0-9]+$ ]]; then
+          base_version_code=$(grep -E '^version:' pubspec.yaml | head -n1 | sed -E 's/^version:[[:space:]]*[^+]+(\+([0-9]+))?.*/\2/')
+          if ! [[ "$base_version_code" =~ ^[0-9]+$ ]]; then
             echo "::error::无法从 pubspec.yaml 解析 versionCode（期望 version: <name>+<code>）"
             exit 1
           fi
+          # Flutter --split-per-abi 会给 APK 的 versionCode 叠加 abiVersionCode * 1000
+          # （armeabi-v7a +1000、arm64-v8a +2000、x86_64 +4000），旧版客户端（<= v1.0.3）
+          # 直接把 PackageManager 读到的原始 versionCode 与清单比较，清单只写基础值会误判
+          # "已是最新"；这里统一加 4000（最大 ABI 偏移）兼容旧客户端，新版客户端按
+          # versionCode % 1000 取基础版本号比较（基础值须 < 1000，verify 已校验）。
+          version_code=$((4000 + base_version_code))
           asset_base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}"
           apk_entry() {
             local abi="$1"

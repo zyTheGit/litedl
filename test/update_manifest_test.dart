@@ -81,6 +81,42 @@ void main() {
       expect(manifest.apkForAbis(const []), isNull);
     });
 
+    test('清单 versionCode 带 +4000 兼容偏移时归一化为基础版本号', () {
+      final manifest = UpdateManifest.tryParse(
+        '{"versionName":"1.0.4","versionCode":4005}',
+      )!;
+      expect(manifest.versionCode, 5);
+      expect(manifest.isNewerThan(5), isFalse);
+      expect(manifest.isNewerThan(4), isTrue);
+      // 分 ABI 原始码（arm64 2005）与纯基础码（5）解析结果一致。
+      expect(
+        UpdateManifest.tryParse('{"versionName":"1.0.4","versionCode":2005}')!
+            .versionCode,
+        5,
+      );
+      expect(
+        UpdateManifest.tryParse('{"versionName":"1.0.4","versionCode":5}')!
+            .versionCode,
+        5,
+      );
+      // 偏移后基础值为 0（如 4000）视为非法清单。
+      expect(
+        UpdateManifest.tryParse('{"versionName":"1.0.4","versionCode":4000}'),
+        isNull,
+      );
+    });
+
+    test('旧版 v1.0.2 设备（arm64 原始 versionCode 2003）可识别 1.0.4 清单', () {
+      final current = normalizeVersionCode(2003);
+      expect(current, 3);
+      final manifest = UpdateManifest.tryParse(
+        '{"versionName":"1.0.4","versionCode":4005}',
+      )!;
+      expect(manifest.isNewerThan(current), isTrue);
+      // 安装 1.0.4（arm64 原始 2005）后不再提示更新。
+      expect(manifest.isNewerThan(normalizeVersionCode(2005)), isFalse);
+    });
+
     test('notificationText 取首个非空行并去掉 Markdown 标题符号', () {
       expect(manifest.notificationText, '新增功能');
       final body = UpdateManifest.tryParse(

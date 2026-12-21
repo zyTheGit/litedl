@@ -160,6 +160,18 @@ void main() {
       expect(h.controller.panelSummary, '发现 v1.0.2');
     });
 
+    test('清单带 +4000 兼容偏移（4005）时，v1.0.3 客户端识别到 v1.0.4', () async {
+      h.gateway.version =
+          const AppVersionInfo(versionName: '1.0.3', versionCode: 4);
+      h.body = _manifestBody(versionCode: 4005, versionName: '1.0.4');
+      final ok = await h.controller.checkForUpdate();
+      expect(ok, isTrue);
+      expect(h.controller.phase, UpdatePhase.available);
+      expect(h.controller.manifest!.versionCode, 5);
+      expect(h.controller.manifest!.versionName, '1.0.4');
+      expect(h.gateway.notifications, ['1.0.4|新增功能']);
+    });
+
     test('versionCode 不高于当前版本：进入 upToDate 且不提醒', () async {
       h.body = _manifestBody(versionCode: 2, versionName: '1.0.1');
       final ok = await h.controller.checkForUpdate();
