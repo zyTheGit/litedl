@@ -382,8 +382,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('taskUrlInput')), findsNothing);
 
-      await tester.tap(find.text('清空'));
-      await tester.pump();
+      await tester.tap(find.byKey(const Key('sniffBatchClearBtn')));
+      await tester.pumpAndSettle();
+      expect(find.text('批量清空嗅探结果？'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('sniffBatchClearConfirmBtn')));
+      await tester.pumpAndSettle();
       expect(find.text('暂无已嗅探资源，刷新网页或播放视频将重新捕获'), findsOneWidget);
     });
 

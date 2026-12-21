@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:litedl/features/browser/preview_modal.dart';
+import 'package:litedl/features/browser/sniff_batch_clear.dart';
 import 'package:litedl/features/browser/sniff_batch_sheet.dart';
+import 'package:litedl/features/browser/sniff_header_row.dart';
 import 'package:litedl/features/browser/sniff_controller.dart';
 import 'package:litedl/features/browser/sniff_item_row.dart';
 import 'package:litedl/features/browser/sniff_rule_dialog.dart';
@@ -48,6 +50,12 @@ class _SniffDrawerPanelState extends State<SniffDrawerPanel> {
     );
   }
 
+  Future<void> _confirmBatchClear() => clearSniffResults(
+        context: context,
+        sniff: widget.sniff,
+        onDone: () {},
+      );
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -63,11 +71,11 @@ class _SniffDrawerPanelState extends State<SniffDrawerPanel> {
           top: false,
           child: Column(
             children: [
-              _HeaderRow(
+              SniffHeaderRow(
                 count: visible.length,
                 canClear: visible.isNotEmpty,
                 canBatch: visible.length >= 2,
-                onClear: widget.sniff.clearAll,
+                onClear: _confirmBatchClear,
                 onBatch: () => showSniffBatchImportSheet(
                   context,
                   items: visible,
@@ -167,77 +175,6 @@ Future<void> showSniffDrawer(
 }
 
 // ---------------------------------------------------------------- 子组件
-
-class _HeaderRow extends StatelessWidget {
-  const _HeaderRow({
-    required this.count,
-    required this.canClear,
-    this.canBatch = false,
-    required this.onClear,
-    this.onBatch,
-  });
-
-  final int count;
-  final bool canClear;
-  final bool canBatch;
-  final VoidCallback onClear;
-  final VoidCallback? onBatch;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              '嗅探结果 ($count)',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              softWrap: false,
-              style: AppTypography.title.copyWith(color: colors.textPrimary),
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (canBatch && onBatch != null)
-            SizedBox(
-              height: 44,
-              child: TextButton(
-                onPressed: onBatch,
-                style: TextButton.styleFrom(
-                  foregroundColor: colors.accent,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
-                child: const Text('批量', maxLines: 1, softWrap: false),
-              ),
-            ),
-          SizedBox(
-            height: 44,
-            child: TextButton(
-              onPressed: canClear ? onClear : null,
-              style: TextButton.styleFrom(
-                foregroundColor: colors.textPrimary,
-                disabledForegroundColor:
-                    colors.textMuted.withValues(alpha: 0.4),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-              ),
-              child: const Text('清空', maxLines: 1, softWrap: false),
-            ),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            tooltip: '关闭',
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const AppIcon(AppIconKind.close),
-            color: colors.textMuted,
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 class _SearchField extends StatelessWidget {
   const _SearchField({required this.controller, required this.onChanged});
