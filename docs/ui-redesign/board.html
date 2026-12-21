@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-bt="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1760" />
+<title>LiteDL · PULSE 设计画板 v3.0.3</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --font:'Inter','Segoe UI',system-ui,-apple-system,'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif;
+  --b-bg:#DFDCD1;--b-bg-2:#EEEAE0;--b-card:#FAF8F3;--b-line:#CCC7B9;--b-line-strong:#B4AE9E;
+  --b-text:#0B0C0F;--b-muted:#5A5E66;--b-accent:#2B44F5;--b-signal:#CDF24B;--b-ink:#0B0C0F;
+  --b-frame-line:rgba(11,12,15,.28);
+  --b-shadow:0 22px 44px -28px rgba(11,12,15,.5);
+}
+html[data-bt="dark"]{
+  --b-bg:#060709;--b-bg-2:#0F1115;--b-card:#111419;--b-line:rgba(255,255,255,.11);--b-line-strong:rgba(255,255,255,.24);
+  --b-text:#F4F2EA;--b-muted:#9AA0AA;--b-accent:#93A5FF;--b-signal:#CDF24B;--b-ink:#14171D;
+  --b-frame-line:rgba(255,255,255,.2);
+  --b-shadow:0 24px 48px -26px rgba(0,0,0,.85);
+}
+html{scroll-behavior:smooth}
+body{margin:0;min-width:1760px;background:var(--b-bg);color:var(--b-text);font-family:var(--font);-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+a{color:inherit;text-decoration:none}
+
+/* ---- 顶栏 ---- */
+.btop{display:flex;align-items:center;justify-content:space-between;gap:24px;height:76px;padding:0 48px;background:var(--b-ink);color:#F6F4EC}
+.bl{display:flex;align-items:center;gap:14px;min-width:0}
+.bmark{flex:none;width:38px;height:38px;border-radius:11px;background:#CDF24B;color:#0B0C0F;display:grid;place-items:center}
+.bmark svg{width:22px;height:22px}
+.btop .bname{font-size:16px;font-weight:800;letter-spacing:.01em;white-space:nowrap}
+.bsub{font-size:13px;color:rgba(246,244,236,.58);white-space:nowrap}
+.bnav{display:flex;gap:2px;margin-left:22px}
+.bnav a{height:36px;padding:0 12px;display:inline-flex;align-items:center;border-radius:10px;font-size:13px;font-weight:600;color:rgba(246,244,236,.64);white-space:nowrap}
+.bnav a:hover{background:rgba(255,255,255,.1);color:#F6F4EC}
+.br{display:flex;align-items:center;gap:16px;flex:none}
+.bmeta{font-size:13px;color:rgba(246,244,236,.58);white-space:nowrap}
+.bseg{display:flex;gap:2px;padding:3px;border-radius:12px;background:rgba(255,255,255,.1)}
+.bseg button{height:34px;padding:0 14px;border:0;border-radius:9px;background:none;color:rgba(246,244,236,.7);font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.bseg button.active{background:#CDF24B;color:#0B0C0F}
+
+/* ---- 画板容器 ---- */
+.bwrap{width:1760px;margin:0 auto;padding:0 48px 96px}
+
+/* ---- Hero ---- */
+.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:60px;padding:62px 0 10px}
+.kicker{margin:0 0 20px;font-size:12px;font-weight:800;letter-spacing:.2em;color:var(--b-accent)}
+.hero h1{display:inline-block;margin:0;padding:0 10px 0 0;font-size:150px;font-weight:900;letter-spacing:-.055em;line-height:.84;color:var(--b-text);
+  background:linear-gradient(transparent 74%,var(--b-signal) 74%,var(--b-signal) 95%,transparent 95%)}
+.hero-cn{margin:26px 0 0;font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.25}
+.lead{margin:14px 0 0;max-width:860px;font-size:15px;line-height:1.8;color:var(--b-muted);text-wrap:pretty}
+.hero-side{flex:none;width:292px;display:flex;flex-direction:column;align-items:flex-start;gap:16px}
+.app-icon{width:132px;height:132px;border-radius:34px;background:#0B0C0F;color:#CDF24B;display:grid;place-items:center;box-shadow:var(--b-shadow)}
+.app-icon svg{width:76px;height:76px}
+.side-cap{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--b-muted);line-height:1.5}
+.side-cap b{font-size:15px;font-weight:800;color:var(--b-text)}
+.hero-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.hero-tags span{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:9px;background:var(--b-card);box-shadow:inset 0 0 0 1px var(--b-line);font-size:12px;font-weight:700;color:var(--b-text)}
+.hero-tags i{width:10px;height:10px;border-radius:3px;display:block}
+
+/* ---- 规范卡片 ---- */
+.specs{display:grid;grid-template-columns:1.08fr .92fr;gap:24px;margin-top:46px}
+.card{background:var(--b-card);border-radius:24px;padding:24px 28px 26px;box-shadow:inset 0 0 0 1px var(--b-line)}
+.card h3{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 16px;font-size:20px;font-weight:800;letter-spacing:-.02em}
+.card h3 em{font-style:normal;font-size:12px;font-weight:700;letter-spacing:.16em;color:var(--b-muted)}
+.card-note{margin:14px 0 0;font-size:12px;line-height:1.6;color:var(--b-muted)}
+
+.prow{display:flex;align-items:center;gap:14px}
+.prow + .prow{margin-top:14px;padding-top:14px;border-top:1px solid var(--b-line)}
+.plabel{flex:none;width:36px;font-size:12px;font-weight:800;color:var(--b-muted)}
+.pswatches{display:flex;gap:10px;flex:1;min-width:0}
+.ps{flex:1;min-width:0}
+.ps i{display:block;height:42px;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(120,114,98,.28)}
+html[data-bt="dark"] .ps i{box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.ps b{display:block;margin-top:7px;font-size:12px;font-weight:700;line-height:1.3}
+.ps span{display:block;font-size:12px;color:var(--b-muted);line-height:1.4}
+
+.trow{display:flex;align-items:baseline;justify-content:space-between;gap:20px;padding:11px 0;border-top:1px solid var(--b-line)}
+.trow:first-of-type{border-top:0;padding-top:2px}
+.tspecimen{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tspec{flex:none;font-size:12px;font-weight:600;color:var(--b-muted);white-space:nowrap}
+
+.radii{display:flex;gap:18px;align-items:flex-end}
+.rad{text-align:center}
+.rad i{display:block;width:58px;height:58px;border:1.5px solid var(--b-text);background:var(--b-bg-2)}
+.rad b{display:block;margin-top:7px;font-size:12px;font-weight:600;color:var(--b-muted)}
+.space{display:flex;gap:20px;align-items:flex-end;margin-top:8px}
+.sp{text-align:center}
+.sp i{display:block;height:26px;margin:0 auto;background:var(--b-accent);border-radius:4px}
+.sp b{display:block;margin-top:6px;font-size:12px;font-weight:600;color:var(--b-muted)}
+.shape-cols{display:flex;gap:44px;align-items:flex-end}
+.shape-lab{font-size:12px;font-weight:800;letter-spacing:.1em;color:var(--b-muted);margin:0 0 12px}
+.rules{display:flex;flex-direction:column;gap:8px;margin:20px 0 0;padding:16px 0 0;border-top:1px solid var(--b-line);font-size:13px;line-height:1.5;color:var(--b-muted);list-style:none}
+.rules li{display:flex;gap:8px}
+.rules li::before{content:"";flex:none;width:14px;height:2px;margin-top:9px;background:var(--b-signal);box-shadow:0 0 0 1px rgba(11,12,15,.18)}
+.rules b{color:var(--b-text);font-weight:700}
+
+.crow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.cbtn{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 16px;border-radius:12px;font-size:13px;font-weight:700;white-space:nowrap}
+.cbtn.pri{background:#2B44F5;color:#fff}
+.cbtn.sig{background:#CDF24B;color:#0B0C0F;border-radius:12px}
+.cbtn.sig svg{width:15px;height:15px}
+.cbtn.soft{background:var(--b-bg-2);color:var(--b-text)}
+.cbtn.out{box-shadow:inset 0 0 0 1px var(--b-line-strong);color:var(--b-text)}
+.cbtn.ghost{color:var(--b-muted)}
+.cspec{display:flex;align-items:center;gap:10px;margin-top:20px}
+.ctrack{position:relative;flex:1;height:6px;border-radius:99px;background:var(--b-bg-2);overflow:hidden}
+.ctrack i{display:block;height:100%;border-radius:99px;background:#2B44F5}
+.cnum{font-size:16px;font-weight:800;color:var(--b-text)}
+.cmeta{font-size:13px;color:var(--b-muted)}
+.crow.second{margin-top:18px;padding-top:18px;border-top:1px solid var(--b-line)}
+.csw{position:relative;flex:none;width:46px;height:28px;border-radius:99px;background:#2B44F5}
+.csw i{position:absolute;right:4px;top:4px;width:20px;height:20px;border-radius:50%;background:#fff}
+.cdiv{width:1px;height:26px;background:var(--b-line);margin:0 8px}
+.cseg{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:var(--b-bg-2)}
+.cseg b{display:inline-flex;align-items:center;height:32px;padding:0 14px;border-radius:9px;font-size:13px;font-weight:700;color:var(--b-muted)}
+.cseg b.on{background:#fff;color:#0B0C0F;box-shadow:0 1px 2px rgba(9,16,26,.16)}
+
+/* ---- 分组与画板 ---- */
+.bgroup{margin-top:78px;scroll-margin-top:28px}
+.bghead{display:flex;align-items:flex-start;gap:22px;padding-bottom:22px;border-bottom:2px solid var(--b-text)}
+.gno{flex:none;width:62px;height:62px;border-radius:16px;background:var(--b-ink);color:var(--b-signal);display:grid;place-items:center;font-size:22px;font-weight:900;letter-spacing:-.02em}
+.geyebrow{font-size:12px;font-weight:800;letter-spacing:.18em;color:var(--b-accent);margin:0 0 6px}
+.gtitle{margin:0;font-size:36px;font-weight:900;letter-spacing:-.03em;line-height:1.02}
+.gdesc{margin:4px 0 0;flex:1;max-width:760px;font-size:15px;line-height:1.7;color:var(--b-muted);text-wrap:pretty}
+.gcount{flex:none;font-size:13px;font-weight:700;color:var(--b-muted);white-space:nowrap;align-self:flex-end;padding-bottom:4px}
+.bgrid{display:grid;grid-template-columns:repeat(5,300px);justify-content:space-between;gap:36px 34px;margin-top:30px}
+.ab{margin:0;min-width:0}
+.ab-head{display:flex;align-items:baseline;gap:8px;padding:0 4px 10px}
+.ab-no{flex:none;font-size:12px;font-weight:800;color:var(--b-accent);letter-spacing:.04em}
+.ab-name{font-size:15px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ab-frame{position:relative;width:300px;height:649px;border-radius:28px;overflow:hidden;background:#000;box-shadow:0 0 0 1px var(--b-frame-line),var(--b-shadow)}
+.ab-frame iframe{display:block;width:390px;height:844px;border:0;transform:scale(.76923);transform-origin:0 0;pointer-events:none;background:#000}
+
+.bfoot{display:flex;justify-content:space-between;gap:24px;margin-top:84px;padding-top:22px;border-top:1px solid var(--b-line);font-size:13px;color:var(--b-muted)}
+.bfoot b{color:var(--b-text);font-weight:700}
+</style>
+</head>
+<body>
+<header class="btop">
+  <div class="bl">
+    <span class="bmark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h2.8l1.7-6.4 3 11.6 2.6-8.6 1.8 4.6H21"/></svg></span>
+    <span class="bname">LiteDL · PULSE</span>
+    <span class="bsub">UI 3.0 设计画板</span>
+    <nav class="bnav" aria-label="分组"><a href="#g-dl">下载</a><a href="#g-task">任务弹窗</a><a href="#g-browser">嗅探</a><a href="#g-player">播放器</a><a href="#g-settings">设置</a><a href="#g-update">应用更新</a></nav>
+  </div>
+  <div class="br">
+    <span class="bmeta">47 个界面 · 浅色 / 深色 · 2026.12</span>
+    <div class="bseg" role="group" aria-label="画板主题">
+      <button type="button" data-bt-set="light" class="active">浅色画板</button>
+      <button type="button" data-bt-set="dark">深色画板</button>
+    </div>
+  </div>
+</header>
+
+<main class="bwrap">
+  <section class="hero">
+    <div class="hero-main">
+      <p class="kicker">LITEDL DESIGN SYSTEM · V3.0.3 · 两套完整主题</p>
+      <h1>PULSE</h1>
+      <h2 class="hero-cn">信号脉冲 —— 把「捕获流」画成界面</h2>
+      <p class="lead">UI 3.0 只做两套完整主题：<b>浅色</b>是骨白画布 + 白色表面 + 白底报头与白底抽屉，<b>深色</b>是近黑画布 + 墨色表面 + 墨色报头与墨色抽屉，同一套结构、同一套令牌、逐项对应，页面 / 抽屉 / 对话框 / 模态绝不在同屏混用两种材质。电光钴蓝负责一切可操作的路径，荧光信号绿只留给正在发生的事：进行中的任务、已捕获的数量、正在播放的进度。字阶拉开到 30px 报头与 12px 微标签的两端，中间收在 15px 正文，让 390px 宽的每一屏都有清楚的远近层次。</p>
+    </div>
+    <div class="hero-side">
+      <div class="app-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h2.8l1.7-6.4 3 11.6 2.6-8.6 1.8 4.6H21"/></svg></div>
+      <div class="side-cap">
+        <b>LiteDL</b>
+        <span>App Icon · 圆角 26% · 墨底 + 信号绿波形</span>
+        <span>Wordmark：小写 l 与脉冲折线同构</span>
+      </div>
+      <div class="hero-tags">
+        <span><i style="background:linear-gradient(90deg,#FFFFFF 50%,#14171D 50%);box-shadow:inset 0 0 0 1px rgba(11,12,15,.25)"></i>浅色白 / 深色黑</span>
+        <span><i style="background:#2B44F5"></i>电光钴蓝</span>
+        <span><i style="background:#CDF24B;box-shadow:inset 0 0 0 1px rgba(11,12,15,.25)"></i>信号绿</span>
+        <span><i style="background:#EDEAE2;box-shadow:inset 0 0 0 1px rgba(11,12,15,.25)"></i>骨白画布</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="specs" aria-label="设计规范速览">
+    <div class="card">
+      <h3>色彩 Token <em>COLOR</em></h3>
+      <div class="prow"><span class="plabel">浅色</span><div class="pswatches"><div class="ps"><i style="background:#EDEAE2"></i><b>Canvas</b><span class="num">#EDEAE2</span></div><div class="ps"><i style="background:#FFFFFF"></i><b>Surface</b><span class="num">#FFFFFF</span></div><div class="ps"><i style="background:#0B0C0F"></i><b>Ink</b><span class="num">#0B0C0F</span></div><div class="ps"><i style="background:#2B44F5"></i><b>Accent</b><span class="num">#2B44F5</span></div><div class="ps"><i style="background:#CDF24B"></i><b>Signal</b><span class="num">#CDF24B</span></div><div class="ps"><i style="background:#087443"></i><b>OK</b><span class="num">#087443</span></div><div class="ps"><i style="background:#C2262C"></i><b>Error</b><span class="num">#C2262C</span></div></div></div>
+<div class="prow"><span class="plabel">深色</span><div class="pswatches"><div class="ps"><i style="background:#07080A"></i><b>Canvas</b><span class="num">#07080A</span></div><div class="ps"><i style="background:#101216"></i><b>Surface</b><span class="num">#101216</span></div><div class="ps"><i style="background:#14171D"></i><b>Ink</b><span class="num">#14171D</span></div><div class="ps"><i style="background:#93A5FF"></i><b>Accent</b><span class="num">#93A5FF</span></div><div class="ps"><i style="background:#CDF24B"></i><b>Signal</b><span class="num">#CDF24B</span></div><div class="ps"><i style="background:#4AD695"></i><b>OK</b><span class="num">#4AD695</span></div><div class="ps"><i style="background:#FF8383"></i><b>Error</b><span class="num">#FF8383</span></div></div></div>
+
+      <p class="card-note">两套主题逐项对应：浅色 = 骨白画布 #EDEAE2 / 白表面 #FFFFFF / 白底报头与白底弹层；深色 = 近黑画布 #07080A / 墨表面 #101216 / 墨底报头 #14171D 与墨底弹层。浅色强调用 #2B44F5（白字 6.3:1），深色文字强调 #93A5FF、实色按钮 #3A52FF；Snackbar 取反色；信号绿 #CDF24B 只做实时标记，始终配墨色文字。</p>
+    </div>
+    <div class="card">
+      <h3>字阶 <em>TYPE SCALE</em></h3>
+      <div class="trow"><span class="tspecimen" style="font-size:30px;font-weight:800;letter-spacing:-1px;line-height:1.1">下载</span><span class="tspec num">30px / 800 / -1px</span></div>
+<div class="trow"><span class="tspecimen" style="font-size:21px;font-weight:800;letter-spacing:-.5px;line-height:1.2">新建下载任务</span><span class="tspec num">21px / 800 / -0.5px</span></div>
+<div class="trow"><span class="tspecimen" style="font-size:15px;font-weight:600;line-height:1.4">三体 第08集 1080P</span><span class="tspec num">15px / 500–600</span></div>
+<div class="trow"><span class="tspecimen" style="font-size:13px;font-weight:500;color:var(--b-muted);line-height:1.4">M3U8 · 1080p · H.265 · MP4</span><span class="tspec num">13px / 400–500</span></div>
+<div class="trow"><span class="tspecimen" style="font-size:12px;font-weight:700;letter-spacing:.16em;color:var(--b-muted)">LIBRARY · 已选 2 项</span><span class="tspec num">12px / 700 / +0.2px</span></div>
+
+      <p class="card-note">数字统一等宽对齐（tabular-nums）；报头 30/800 只用于「下载 / 嗅探 / 设置」三个一级页面与关键读数，其余标题不超过 21/800。</p>
+    </div>
+    <div class="card">
+      <h3>形状与节奏 <em>SHAPE &amp; RHYTHM</em></h3>
+      <div class="shape-cols">
+        <div><p class="shape-lab">RADIUS</p><div class="radii"><div class="rad"><i style="border-radius:10px"></i><b class="num">10</b></div><div class="rad"><i style="border-radius:12px"></i><b class="num">12</b></div><div class="rad"><i style="border-radius:14px"></i><b class="num">14</b></div><div class="rad"><i style="border-radius:20px"></i><b class="num">20</b></div><div class="rad"><i style="border-radius:24px"></i><b class="num">24</b></div></div></div>
+        <div><p class="shape-lab">SPACING</p><div class="space"><div class="sp"><i style="width:4px"></i><b class="num">4</b></div><div class="sp"><i style="width:8px"></i><b class="num">8</b></div><div class="sp"><i style="width:12px"></i><b class="num">12</b></div><div class="sp"><i style="width:16px"></i><b class="num">16</b></div><div class="sp"><i style="width:24px"></i><b class="num">24</b></div><div class="sp"><i style="width:32px"></i><b class="num">32</b></div></div></div>
+      </div>
+      <ul class="rules">
+        <li><b>发丝线</b> 1px #E3DFD4（暗色 rgba(255,255,255,.09)），只做分隔，不做边框装饰</li>
+        <li><b>报头块</b> 状态栏 / 页面头 / 浏览器顶栏 / 捕获条显式跟随主题：浅色白底 + 发丝线，深色墨底</li>
+        <li><b>成套浮层</b> 抽屉 / 对话框 / 模态取所属主题的表面色（浅色白、深色墨），不跨主题混搭</li>
+        <li><b>骨色分隔带</b> 8px Canvas，仅用于设置分组与版本子板块之间</li>
+        <li><b>图标</b> 1.75px 线性描边，24 grid；点击热区 ≥ 44×44</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>核心组件 <em>COMPONENTS</em></h3>
+      <div class="crow">
+        <span class="cbtn pri">开始下载</span>
+        <span class="cbtn sig"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新建</span>
+        <span class="cbtn soft">批量</span>
+        <span class="cbtn out">取消</span>
+        <span class="cbtn ghost">忽略此版本</span>
+      </div>
+      <div class="cspec">
+        <div class="ctrack"><i style="width:48%"></i></div>
+        <span class="cnum num">48%</span><span class="cmeta num">· 3.4 MB/s</span>
+      </div>
+      <div class="crow second">
+        <span class="csw"><i></i></span><span class="cmeta">开关 · 开启</span>
+        <span class="cdiv"></span>
+        <span class="cseg"><b class="on">浅色</b><b>深色</b></span>
+        <span class="cmeta">分段控件</span>
+      </div>
+      <p class="card-note">主操作＝电光钴蓝实底 + 白字；播放键、捕获计数＝信号绿实底 + 墨字；报头 CTA 浅色用钴蓝、深色用信号绿。错误用 Error，告警用 Warn，均只用于状态，不做装饰。</p>
+    </div>
+  </section>
+
+<section class="bgroup" id="g-dl">
+  <div class="bghead">
+    <span class="gno num">01</span>
+    <div class="gmain"><div class="geyebrow">DOWNLOADS</div><h2 class="gtitle">下载</h2></div>
+    <p class="gdesc">报头 + 30px 粗体标题压住首屏（浅色白底带发丝线、深色墨底）；任务行由 72×48 缩略图、5px 电光进度条与粗体等宽数字组成，一眼看清「在跑什么、跑到哪」。</p>
+    <span class="gcount num">5 个界面</span>
+  </div>
+  <div class="bgrid">
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">01</span><span class="ab-name">进行中</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=dl-active&amp;bare=1" title="下载 · 进行中" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">02</span><span class="ab-name">已完成</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=dl-done&amp;bare=1" title="下载 · 已完成" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">03</span><span class="ab-name">空状态</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=dl-empty&amp;bare=1" title="下载 · 空状态" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">04</span><span class="ab-name">多选模式</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=dl-select&amp;bare=1" title="下载 · 多选模式" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">05</span><span class="ab-name">剪贴板识别提示</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=dl-snack&amp;bare=1" title="下载 · 剪贴板识别提示" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+  </div>
+</section>
+<section class="bgroup" id="g-task">
+  <div class="bghead">
+    <span class="gno num">02</span>
+    <div class="gmain"><div class="geyebrow">TASK SHEETS</div><h2 class="gtitle">任务弹窗</h2></div>
+    <p class="gdesc">抽屉完全跟随主题：浅色主题白底、深色主题墨底，规格统一为 24px 顶部圆角、40×4 把手与 21px / 800 标题，计数用强调色点出；主操作固定在底栏，链接输入、画质选择与格式分段保持 48px 以上命中高度。</p>
+    <span class="gcount num">8 个界面</span>
+  </div>
+  <div class="bgrid">
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">06</span><span class="ab-name">新建任务（已解析）</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=task-new&amp;bare=1" title="任务弹窗 · 新建任务（已解析）" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">07</span><span class="ab-name">新建任务（未解析）</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=task-raw&amp;bare=1" title="任务弹窗 · 新建任务（未解析）" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">08</span><span class="ab-name">切换画质</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=task-switch&amp;bare=1" title="任务弹窗 · 切换画质" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">09</span><span class="ab-name">批量导入</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=batch-import&amp;bare=1" title="任务弹窗 · 批量导入" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">10</span><span class="ab-name">任务操作菜单</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=action-sheet&amp;bare=1" title="任务弹窗 · 任务操作菜单" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">11</span><span class="ab-name">重命名弹窗</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=action-rename&amp;bare=1" title="任务弹窗 · 重命名弹窗" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">12</span><span class="ab-name">删除确认</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=action-delete&amp;bare=1" title="任务弹窗 · 删除确认" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">13</span><span class="ab-name">失败详情</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=failure&amp;bare=1" title="任务弹窗 · 失败详情" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+  </div>
+</section>
+<section class="bgroup" id="g-browser">
+  <div class="bghead">
+    <span class="gno num">03</span>
+    <div class="gmain"><div class="geyebrow">SNIFFER & BROWSER</div><h2 class="gtitle">嗅探与浏览器</h2></div>
+    <p class="gdesc">浏览器顶栏并入报头，地址栏左端常驻当前搜索引擎徽标可一键切换；捕获条承载捕获数量与最新摘要，抽屉与对话框同主题成套，浅色全白、深色全黑，不再混用材质。</p>
+    <span class="gcount num">15 个界面</span>
+  </div>
+  <div class="bgrid">
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">14</span><span class="ab-name">浏览器起始页</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=browser-start&amp;bare=1" title="嗅探与浏览器 · 浏览器起始页" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">15</span><span class="ab-name">网页捕获态</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=browser-web&amp;bare=1" title="嗅探与浏览器 · 网页捕获态" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">16</span><span class="ab-name">更多菜单</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=browser-more&amp;bare=1" title="嗅探与浏览器 · 更多菜单" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">17</span><span class="ab-name">标签页</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=browser-tabs&amp;bare=1" title="嗅探与浏览器 · 标签页" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">18</span><span class="ab-name">书签收藏</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=browser-bookmarks&amp;bare=1" title="嗅探与浏览器 · 书签收藏" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">19</span><span class="ab-name">浏览记录</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=browser-history&amp;bare=1" title="嗅探与浏览器 · 浏览记录" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">20</span><span class="ab-name">默认搜索引擎</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=browser-engine&amp;bare=1" title="嗅探与浏览器 · 默认搜索引擎" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">21</span><span class="ab-name">自定义搜索引擎</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=browser-custom-engine&amp;bare=1" title="嗅探与浏览器 · 自定义搜索引擎" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">22</span><span class="ab-name">嗅探诊断</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=browser-debug&amp;bare=1" title="嗅探与浏览器 · 嗅探诊断" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">23</span><span class="ab-name">跨站跳转确认</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=browser-cross&amp;bare=1" title="嗅探与浏览器 · 跨站跳转确认" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">24</span><span class="ab-name">嗅探结果</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=sniff-items&amp;bare=1" title="嗅探与浏览器 · 嗅探结果" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">25</span><span class="ab-name">嗅探结果 · 空</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=sniff-empty&amp;bare=1" title="嗅探与浏览器 · 嗅探结果 · 空" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">26</span><span class="ab-name">批量下载</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=sniff-batch&amp;bare=1" title="嗅探与浏览器 · 批量下载" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">27</span><span class="ab-name">在线预览</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=sniff-preview&amp;bare=1" title="嗅探与浏览器 · 在线预览" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">28</span><span class="ab-name">新增关键字</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=sniff-rule&amp;bare=1" title="嗅探与浏览器 · 新增关键字" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+  </div>
+</section>
+<section class="bgroup" id="g-player">
+  <div class="bghead">
+    <span class="gno num">04</span>
+    <div class="gmain"><div class="geyebrow">PLAYER</div><h2 class="gtitle">播放器</h2></div>
+    <p class="gdesc">纯黑画布上唯一的亮色是信号绿：进度轨、拖拽点与播放键都由它承担，控制件使用 12px 圆角玻璃底板。</p>
+    <span class="gcount num">4 个界面</span>
+  </div>
+  <div class="bgrid">
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">29</span><span class="ab-name">竖屏播放</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=player&amp;bare=1" title="播放器 · 竖屏播放" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">30</span><span class="ab-name">横屏播放</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=player-land&amp;bare=1" title="播放器 · 横屏播放" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">31</span><span class="ab-name">播放设置</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=player-menu&amp;bare=1" title="播放器 · 播放设置" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">32</span><span class="ab-name">画面与解码信息</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=player-info&amp;bare=1" title="播放器 · 画面与解码信息" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+  </div>
+</section>
+<section class="bgroup" id="g-settings">
+  <div class="bghead">
+    <span class="gno num">05</span>
+    <div class="gmain"><div class="geyebrow">SETTINGS & GLOBAL</div><h2 class="gtitle">设置与全局</h2></div>
+    <p class="gdesc">设置改为通栏分组并重排信息优先级：常用项在前、高级项折叠，规则与引擎改为导航行进入独立抽屉；组间用 8px 骨色分隔带区隔，锚点并入报头并以强调色标出当前位置。</p>
+    <span class="gcount num">8 个界面</span>
+  </div>
+  <div class="bgrid">
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">33</span><span class="ab-name">设置 · 下载</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=set-download&amp;bare=1" title="设置与全局 · 设置 · 下载" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">34</span><span class="ab-name">设置 · 嗅探</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=set-sniff&amp;bare=1" title="设置与全局 · 设置 · 嗅探" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">35</span><span class="ab-name">设置 · 网络</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=set-network&amp;bare=1" title="设置与全局 · 设置 · 网络" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">36</span><span class="ab-name">设置 · 系统</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=set-system&amp;bare=1" title="设置与全局 · 设置 · 系统" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">37</span><span class="ab-name">过滤规则</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=set-rules&amp;bare=1" title="设置与全局 · 过滤规则" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">38</span><span class="ab-name">清除缓存弹窗</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=set-clear&amp;bare=1" title="设置与全局 · 清除缓存弹窗" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">39</span><span class="ab-name">退出清理弹窗</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=exit-cleanup&amp;bare=1" title="设置与全局 · 退出清理弹窗" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">40</span><span class="ab-name">应用锁验证</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=app-lock&amp;bare=1" title="设置与全局 · 应用锁验证" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+  </div>
+</section>
+<section class="bgroup" id="g-update">
+  <div class="bghead">
+    <span class="gno num">06</span>
+    <div class="gmain"><div class="geyebrow">UPDATES</div><h2 class="gtitle">应用更新</h2></div>
+    <p class="gdesc">更新流程沿用对话框规格，以阶段化状态区承载检查、下载、校验与安装；版本与更新子板块实时回显当前阶段。</p>
+    <span class="gcount num">7 个界面</span>
+  </div>
+  <div class="bgrid">
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">41</span><span class="ab-name">发现新版本</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=update-available&amp;bare=1" title="应用更新 · 发现新版本" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">42</span><span class="ab-name">下载中 · 弹窗</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=update-downloading&amp;bare=1" title="应用更新 · 下载中 · 弹窗" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">43</span><span class="ab-name">下载中 · 已收起</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=update-collapsed&amp;bare=1" title="应用更新 · 下载中 · 已收起" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">44</span><span class="ab-name">待安装</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=update-ready&amp;bare=1" title="应用更新 · 待安装" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">45</span><span class="ab-name">下载失败</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=update-failed&amp;bare=1" title="应用更新 · 下载失败" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">46</span><span class="ab-name">已是最新</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=update-uptodate&amp;bare=1" title="应用更新 · 已是最新" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+<figure class="ab">
+  <figcaption class="ab-head"><span class="ab-no num">47</span><span class="ab-name">已忽略此版本</span></figcaption>
+  <div class="ab-frame"><iframe data-src="index.html?view=update-skipped&amp;bare=1" title="应用更新 · 已忽略此版本" tabindex="-1" scrolling="no"></iframe></div>
+</figure>
+  </div>
+</section>
+
+  <footer class="bfoot">
+    <span><b>LiteDL · UI 3.0 PULSE</b> · 47 个界面 · 浅色 / 深色 · 2026.12</span>
+    <span>交互原型 <b>index.html</b>（?view=&lt;id&gt;&amp;theme=light|dark） · 规范 <b>SPEC.md</b></span>
+  </footer>
+</main>
+
+<script>
+(function(){
+  var q=new URLSearchParams(location.search);
+  function setTheme(t){
+    document.documentElement.setAttribute('data-bt',t);
+    document.querySelectorAll('.ab iframe').forEach(function(f){
+      var src=f.getAttribute('data-src')+'&theme='+t;
+      if(f.getAttribute('src')!==src) f.setAttribute('src',src);
+    });
+    document.querySelectorAll('[data-bt-set]').forEach(function(b){
+      var on=b.getAttribute('data-bt-set')===t;
+      b.classList.toggle('active',on);
+      b.setAttribute('aria-pressed',on?'true':'false');
+    });
+  }
+  document.addEventListener('click',function(e){
+    var b=e.target.closest('[data-bt-set]');
+    if(!b) return;
+    setTheme(b.getAttribute('data-bt-set'));
+  });
+  setTheme(q.get('theme')==='dark'?'dark':'light');
+  window.addEventListener('load',function(){
+    document.title='LiteDL PULSE · 设计画板 · '+document.documentElement.scrollHeight;
+  });
+})();
+</script>
+</body>
+</html>
