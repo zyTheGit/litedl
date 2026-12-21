@@ -357,6 +357,77 @@ void main() {
     expect(find.text('城市航拍_已完成'), findsOneWidget);
   });
 
+  testWidgets('下载页批量清空当前分段需二次确认且不删除文件', (tester) async {
+    final store = await AppSettingsStore.create();
+    final gateway = FakeDownloadEngineGateway()
+      ..tasks = [
+        const DownloadTask(
+          id: 'c1',
+          name: '待清空任务',
+          sourceUrl: 'https://cdn.example.org/clear.m3u8',
+          sourceType: SourceType.m3u8,
+          selectedVariantUrl: 'https://cdn.example.org/clear.m3u8',
+          qualityLabel: '1080p',
+          codecLabel: 'H.265',
+          variants: [],
+          targetFormat: TargetFormat.mp4,
+          headers: {},
+          status: TaskStatus.downloading,
+          queueOrder: 0,
+          totalBytes: 1000,
+          downloadedBytes: 100,
+          totalUnits: 1,
+          completedUnits: 0,
+          progress: 0.1,
+          speedBytesPerSec: 0,
+        ),
+        const DownloadTask(
+          id: 'c2',
+          name: '已完成保留',
+          sourceUrl: 'https://cdn.example.org/keep.mp4',
+          sourceType: SourceType.mp4,
+          selectedVariantUrl: 'https://cdn.example.org/keep.mp4',
+          qualityLabel: '原画直链',
+          codecLabel: 'UNKNOWN',
+          variants: [],
+          targetFormat: TargetFormat.mp4,
+          headers: {},
+          status: TaskStatus.completed,
+          queueOrder: 1,
+          totalBytes: 1000,
+          downloadedBytes: 1000,
+          totalUnits: 1,
+          completedUnits: 1,
+          progress: 1.0,
+          speedBytesPerSec: 0,
+          outputPath: 'content://downloads/keep',
+        ),
+      ];
+    final controller = DownloadsController(gateway: gateway, settingsStore: store);
+    await controller.init();
+    await tester.pumpWidget(LiteDlApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    // 取消不清空。
+    await tester.tap(find.byKey(const Key('clearCurrentTasksBtn')));
+    await tester.pumpAndSettle();
+    expect(find.text('批量清空当前列表？'), findsOneWidget);
+    expect(find.textContaining('「下载中」中的 1 个任务记录'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(gateway.tasks.length, 2);
+
+    // 确认后只清空当前分段，已完成任务与文件保留。
+    await tester.tap(find.byKey(const Key('clearCurrentTasksBtn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('clearCurrentTasksConfirmBtn')));
+    await tester.pumpAndSettle();
+    expect(gateway.tasks.length, 1);
+    expect(gateway.tasks.single.status, TaskStatus.completed);
+    expect(find.text('下载中 (0)'), findsOneWidget);
+    expect(find.text('已完成 (1)'), findsOneWidget);
+  });
+
   testWidgets('TaskSheet probes URL, defaults H.265, disables TS on MP4 direct link', (tester) async {
     final store = await AppSettingsStore.create();
     final gateway = FakeDownloadEngineGateway()

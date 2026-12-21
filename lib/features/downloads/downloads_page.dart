@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:litedl/core/models/download_models.dart';
 import 'package:litedl/features/downloads/batch_import_sheet.dart';
 import 'package:litedl/features/downloads/downloads_batch_bar.dart';
+import 'package:litedl/features/downloads/downloads_batch_clear.dart';
+import 'package:litedl/features/downloads/downloads_header_actions.dart';
 import 'package:litedl/features/downloads/clipboard_video_link_detector.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
 import 'package:litedl/features/downloads/downloads_empty_state.dart';
@@ -15,7 +17,6 @@ import 'package:litedl/features/downloads/task_sheet.dart';
 
 import 'package:litedl/features/player/video_player_page.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
-import 'package:litedl/shared/widgets/app_icons.dart';
 import 'package:litedl/shared/widgets/segmented_control.dart';
 
 enum _DownloadFilter { active, completed }
@@ -82,31 +83,27 @@ class _DownloadsPageState extends State<DownloadsPage>
                 '下载',
                 style: AppTypography.title.copyWith(color: colors.textPrimary),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _headerActionButton(
-                    buttonKey: const Key('openBatchImportBtn'),
-                    colors: colors,
-                    icon: AppIconKind.download,
-                    label: '批量',
-                    primary: false,
-                    onPressed: () => showBatchImportSheet(
-                      context,
-                      defaultFormat: widget.controller.config.defaultFormat,
-                      onImport: (urls, fmt) =>
-                          widget.controller.importBatchUrls(urls, fmt),
-                    ),
+              ListenableBuilder(
+                listenable: widget.controller,
+                builder: (context, _) => DownloadsHeaderActions(
+                  hasCurrent: _filter == _DownloadFilter.active
+                      ? widget.controller.activeTasks.isNotEmpty
+                      : widget.controller.completedTasks.isNotEmpty,
+                  onClear: () => _confirmBatchClear(
+                    _filter == _DownloadFilter.active
+                        ? widget.controller.activeTasks
+                        : widget.controller.completedTasks,
+                    _filter == _DownloadFilter.active,
                   ),
-                  const SizedBox(width: 8),
-                  _headerActionButton(
-                    buttonKey: const Key('openNewTaskBtn'),
-                    colors: colors,
-                    icon: AppIconKind.plus,
-                    label: '新建',
-                    onPressed: () => showCreateTaskSheet(context, widget.controller),
+                  onBatchImport: () => showBatchImportSheet(
+                    context,
+                    defaultFormat: widget.controller.config.defaultFormat,
+                    onImport: (urls, fmt) =>
+                        widget.controller.importBatchUrls(urls, fmt),
                   ),
-                ],
+                  onNewTask: () =>
+                      showCreateTaskSheet(context, widget.controller),
+                ),
               ),
             ],
           ),
@@ -333,6 +330,21 @@ class _DownloadsPageState extends State<DownloadsPage>
     );
   }
 
+  Future<void> _confirmBatchClear(
+    List<DownloadTask> tasks,
+    bool isActiveTab,
+  ) =>
+      clearCurrentTasks(
+        context: context,
+        controller: widget.controller,
+        tasks: tasks,
+        isActiveTab: isActiveTab,
+        onDone: () => setState(() {
+          _selectedIds.clear();
+          _multiSelect = false;
+        }),
+      );
+
   Future<void> _handlePrimaryAction(BuildContext context, DownloadTask task) async {
     switch (task.status) {
       case TaskStatus.downloading:
@@ -371,35 +383,4 @@ class _DownloadsPageState extends State<DownloadsPage>
     }
   }
 
-  Widget _headerActionButton({
-    required Key buttonKey,
-    required AppColors colors,
-    required AppIconKind icon,
-    required String label,
-    required VoidCallback onPressed,
-    bool primary = true,
-  }) {
-    final bg = primary ? colors.accent : colors.bgSecondary;
-    final fg = primary ? colors.onAccent : colors.textPrimary;
-    return FilledButton.icon(
-      key: buttonKey,
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: bg,
-        foregroundColor: fg,
-        side: primary ? BorderSide.none : BorderSide(color: colors.borderHairline),
-        minimumSize: const Size(0, 34),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        tapTargetSize: MaterialTapTargetSize.padded,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-      icon: AppIcon(icon, size: 15, color: fg),
-      label: Text(
-        label,
-        maxLines: 1,
-        softWrap: false,
-        style: AppTypography.metaSemiBold.copyWith(color: fg),
-      ),
-    );
-  }
 }
