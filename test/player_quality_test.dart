@@ -6,6 +6,7 @@ import 'package:litedl/features/player/preview_player.dart';
 import 'package:litedl/features/player/quality_selector.dart';
 import 'package:litedl/features/player/video_player_page.dart';
 import 'package:litedl/shared/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakePlayer implements PreviewPlayer {
   final ValueNotifier<PreviewPlayerValue> _state =
@@ -136,10 +137,14 @@ void main() {
       ),
     );
     await flush(tester);
+    await settleSwap(tester);
 
+    // 自动档也必须真正切到最高码流，不能"显示 1080P、播放原始低码率源"。
+    expect((factory.targets.last as NetworkTarget).url,
+        'https://cdn.example.org/1080.m3u8');
     expect(find.text('画质 1080P'), findsOneWidget);
 
-    final first = factory.created.first;
+    final first = factory.created.last;
     await first.seekTo(const Duration(seconds: 42));
     await tester.pump();
 
@@ -179,8 +184,9 @@ void main() {
       ),
     );
     await flush(tester);
+    await settleSwap(tester);
 
-    final first = factory.created.first;
+    final first = factory.created.last;
     for (var i = 0; i < 3; i++) {
       fakeNow += const Duration(seconds: 3);
       await first.setBuffering(true);
@@ -250,6 +256,50 @@ void main() {
     expect((factory.targets.last as NetworkTarget).url, 'https://cdn.example.org/720.m3u8');
     expect(find.text('画质 720P'), findsOneWidget);
 
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('手动锁档落盘，模拟冷启动回填后仍保持锁档', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await PlayerQualityPinStore.attach(prefs);
+    final factory = _Factory();
+    Widget buildPage() => wrap(
+          VideoPlayerPage(
+            source: 'https://cdn.example.org/master.m3u8',
+            isNetwork: true,
+            variants: [
+              _variant('1080P', 'https://cdn.example.org/1080.m3u8', 1080),
+              _variant('720P', 'https://cdn.example.org/720.m3u8', 720),
+            ],
+            previewBuilder: factory.call,
+          ),
+        );
+
+    await tester.pumpWidget(buildPage());
+    await flush(tester);
+    await settleSwap(tester);
+    await tester.tap(find.text('画质 1080P'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('720P'));
+    await tester.pumpAndSettle();
+    expect((factory.targets.last as NetworkTarget).url,
+        'https://cdn.example.org/720.m3u8');
+
+    // 模拟进程被杀后冷启动：内存清空，从 SharedPreferences 回填。
+    PlayerQualityPinStore.clear();
+    await PlayerQualityPinStore.attach(prefs);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(buildPage());
+    await flush(tester);
+    await settleSwap(tester);
+
+    expect((factory.targets.last as NetworkTarget).url,
+        'https://cdn.example.org/720.m3u8');
+    expect(find.text('画质 720P'), findsOneWidget);
+    await tester.tap(find.text('画质 720P'));
+    await tester.pumpAndSettle();
+    expect(find.text('已固定当前画质'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

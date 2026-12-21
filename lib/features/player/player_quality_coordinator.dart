@@ -82,7 +82,7 @@ class PlayerQualityCoordinator {
   Future<void> load() async {
     if (isDisposed() || _quality != null || _loading) return;
     if (variants.isNotEmpty) {
-      _install(variants);
+      await _install(variants);
       return;
     }
     final loader = variantLoader;
@@ -91,7 +91,7 @@ class PlayerQualityCoordinator {
     onChanged();
     try {
       final loaded = await loader();
-      if (!isDisposed()) _install(loaded);
+      if (!isDisposed()) await _install(loaded);
     } on Object {
       // 探测失败时不展示画质入口
     } finally {
@@ -100,7 +100,7 @@ class PlayerQualityCoordinator {
     }
   }
 
-  void _install(List<VideoVariant> list) {
+  Future<void> _install(List<VideoVariant> list) async {
     final opts = PlayerQuality.fromVariants(list);
     if (opts.length < 2) {
       onChanged();
@@ -115,26 +115,32 @@ class PlayerQualityCoordinator {
       downgradeCooldown: downgradeCooldown,
     );
     _quality = selector;
+    final currentUrl = switch (currentTarget()) {
+      NetworkTarget(:final url) => url,
+      LocalTarget(:final path) => path,
+    };
     final pinnedUrl = PlayerQualityPinStore.get(sourceKey);
     if (pinnedUrl != null) {
       final pinnedIdx = opts.indexWhere((o) => o.url == pinnedUrl);
       if (pinnedIdx >= 0) {
         selector.pin(pinnedIdx);
-        final currentUrl = switch (currentTarget()) {
-          NetworkTarget(:final url) => url,
-          LocalTarget(:final path) => path,
-        };
         if (currentUrl != opts[pinnedIdx].url) {
-          unawaited(
-            swapTarget(
-              NetworkTarget(opts[pinnedIdx].url),
-              restoreFromCurrent: true,
-            ),
+          await swapTarget(
+            NetworkTarget(opts[pinnedIdx].url),
+            restoreFromCurrent: true,
           );
         }
         onChanged();
         return;
       }
+    }
+    // 自动档也要让实际码流与界面标签一致：底栏展示的是最高档 currentQuality，
+    // 若仍停留在原始 source（可能是低码率直链），就会出现"显示 1080P 却不是 1080P"。
+    if (currentTarget() is NetworkTarget && currentUrl != opts.first.url) {
+      await swapTarget(
+        NetworkTarget(opts.first.url),
+        restoreFromCurrent: true,
+      );
     }
     final val = currentValue();
     if (_buffering && val.initialized && val.isPlaying && now() >= _ignoreBufferingUntil) {
@@ -153,7 +159,7 @@ class PlayerQualityCoordinator {
     final sameTarget = target is NetworkTarget && target.url == option.url;
     if (selector.pinned && selector.index == idx && sameTarget) return;
     selector.pin(idx);
-    PlayerQualityPinStore.set(sourceKey, option.url);
+    await PlayerQualityPinStore.set(sourceKey, option.url);
     onChanged();
     if (sameTarget) {
       showHint('已固定画质 ${option.label}');
@@ -165,11 +171,11 @@ class PlayerQualityCoordinator {
     }
   }
 
-  void resumeAuto() {
+  Future<void> resumeAuto() async {
     final selector = _quality;
     if (selector == null) return;
     selector.resumeAuto();
-    PlayerQualityPinStore.remove(sourceKey);
+    await PlayerQualityPinStore.remove(sourceKey);
     onChanged();
     showHint('已开启画质自动适应');
   }

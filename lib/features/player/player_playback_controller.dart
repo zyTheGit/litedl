@@ -247,7 +247,7 @@ class PlayerPlaybackController extends ChangeNotifier {
 
   Future<void> selectQuality(int index) => _quality.selectQuality(index);
 
-  void resumeAuto() => _quality.resumeAuto();
+  Future<void> resumeAuto() => _quality.resumeAuto();
 
   Future<void> _initialize(Duration? position) async {
     final player = _player;

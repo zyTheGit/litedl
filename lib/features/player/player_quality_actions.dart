@@ -15,7 +15,7 @@ Future<void> showQualitySelection(
   );
   if (!context.mounted) return;
   if (selected == kResumeAutoQuality) {
-    controller.resumeAuto();
+    await controller.resumeAuto();
   } else if (selected != null) {
     await controller.selectQuality(selected);
   }

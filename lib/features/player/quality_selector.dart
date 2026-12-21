@@ -1,7 +1,9 @@
 import 'dart:collection';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:litedl/core/models/download_models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 播放器可选画质（单一视频流直链）。
 @immutable
@@ -66,31 +68,67 @@ class PlayerQuality {
   }
 }
 
-/// 进程级手动锁定画质记忆：避免同一视频退出再重进全屏时丢掉用户的画质选择。
+/// 手动锁定画质记忆：内存热缓存 + SharedPreferences 落盘。
+///
+/// 进程级 [get] 保持同步，供播放器初始化时读取；[set]/[remove] 在更新内存后
+/// 异步落盘，冷启动由 [attach] 一次性回填。未 attach 时退化为纯内存实现
+/// （Widget 测试无需 SharedPreferences）。
 class PlayerQualityPinStore {
   PlayerQualityPinStore._();
 
   static const int _maxEntries = 32;
+  static const String _kPins = 'cfg_player_quality_pins';
   static final LinkedHashMap<String, String> _pins =
       LinkedHashMap<String, String>();
+  static SharedPreferences? _prefs;
+
+  /// 冷启动回填持久化锁档；坏数据降级为空，不阻断播放。
+  static Future<void> attach(SharedPreferences prefs) async {
+    _prefs = prefs;
+    final raw = prefs.getString(_kPins);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      _pins.clear();
+      for (final entry in decoded.entries) {
+        if (entry.value is String && entry.value.isNotEmpty) {
+          _pins[entry.key] = entry.value as String;
+        }
+      }
+      _trim();
+    } catch (_) {
+      _pins.clear();
+    }
+  }
 
   static String? get(String sourceKey) => _pins[sourceKey];
 
-  static void set(String sourceKey, String variantUrl) {
+  static Future<void> set(String sourceKey, String variantUrl) async {
     if (sourceKey.isEmpty || variantUrl.isEmpty) return;
     _pins.remove(sourceKey);
     _pins[sourceKey] = variantUrl;
-    if (_pins.length > _maxEntries) {
+    _trim();
+    await _persist();
+  }
+
+  static Future<void> remove(String sourceKey) async {
+    if (_pins.remove(sourceKey) == null) return;
+    await _persist();
+  }
+
+  /// 仅清内存热缓存（测试隔离用）；落盘数据由 [attach] 时整体覆盖。
+  static void clear() => _pins.clear();
+
+  static void _trim() {
+    while (_pins.length > _maxEntries) {
       _pins.remove(_pins.keys.first);
     }
   }
 
-  static void remove(String sourceKey) {
-    _pins.remove(sourceKey);
-  }
-
-  static void clear() {
-    _pins.clear();
+  static Future<void> _persist() async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    await prefs.setString(_kPins, jsonEncode(_pins));
   }
 }
 
