@@ -58,9 +58,9 @@ class _ExitCleanupDialogState extends State<_ExitCleanupDialog> {
       if (widget.cacheBytes > 0) '${formatBytes(widget.cacheBytes)} 网页缓存',
     ];
     if (parts.isEmpty) {
-      return '当前存在网页缓存数据，退出前是否一并清理？已下载的视频不受影响。';
+      return '当前存在网页缓存数据，退出前是否一并清理（含 Cookie 与登录态）？已下载的视频不受影响。';
     }
-    return '当前存在 ${parts.join('与 ')}，退出前是否一并清理？已下载的视频不受影响。';
+    return '当前存在 ${parts.join('与 ')}，退出前是否一并清理（含 Cookie 与登录态）？已下载的视频不受影响。';
   }
 
   void _finish(ExitCleanupAction action) {

@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:litedl/features/browser/browser_back_policy.dart';
-import 'package:litedl/features/browser/browser_cache_cleaner.dart';
+import 'package:litedl/features/browser/browser_cache_cleaner.dart'
+    show clearBrowserCache, clearBrowserCookiesAndSiteData;
 import 'package:litedl/features/browser/browser_page.dart';
 import 'package:litedl/features/browser/exit_cleanup_dialog.dart';
 import 'package:litedl/features/downloads/downloads_controller.dart';
@@ -22,12 +23,14 @@ class LiteDlApp extends StatefulWidget {
     this.updateController,
     this.onExitApp,
     this.onClearBrowserCache,
+    this.onClearBrowserCookies,
   });
 
   final DownloadsController controller;
   final UpdateController? updateController;
   final Future<void> Function()? onExitApp;
   final Future<void> Function()? onClearBrowserCache;
+  final Future<void> Function()? onClearBrowserCookies;
 
   @override
   State<LiteDlApp> createState() => _LiteDlAppState();
@@ -96,6 +99,8 @@ class _LiteDlAppState extends State<LiteDlApp> {
         updateController: widget.updateController,
         onExitApp: widget.onExitApp ?? SystemNavigator.pop,
         onClearBrowserCache: widget.onClearBrowserCache ?? clearBrowserCache,
+        onClearBrowserCookies:
+            widget.onClearBrowserCookies ?? clearBrowserCookiesAndSiteData,
       ),
     );
   }
@@ -107,12 +112,14 @@ class _MainShell extends StatefulWidget {
     required this.updateController,
     required this.onExitApp,
     required this.onClearBrowserCache,
+    required this.onClearBrowserCookies,
   });
 
   final DownloadsController controller;
   final UpdateController? updateController;
   final Future<void> Function() onExitApp;
   final Future<void> Function() onClearBrowserCache;
+  final Future<void> Function() onClearBrowserCookies;
 
   @override
   State<_MainShell> createState() => _MainShellState();
@@ -168,8 +175,13 @@ class _MainShellState extends State<_MainShell> {
           if (choice.dontAskAgain) {
             await widget.controller.setConfirmExitCleanup(false);
           }
+          // 缓存、Cookie/站点数据与浏览记录三者独立清理：任一项失败都不阻断退出，
+          // 但必须逐项尝试，避免"清理并退出"实际只清掉缓存。
           try {
             await widget.onClearBrowserCache();
+          } catch (_) {}
+          try {
+            await widget.onClearBrowserCookies();
           } catch (_) {}
           await widget.controller.clearBrowserHistory();
           widget.controller.markBrowserCacheCleared();

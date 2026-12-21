@@ -135,6 +135,7 @@ void main() {
       controller.browserHistory.record('https://example.com/watch/1', title: '剧集 1');
       var exited = 0;
       var clearedCache = 0;
+      var clearedCookies = 0;
 
       await tester.pumpWidget(
         LiteDlApp(
@@ -144,6 +145,7 @@ void main() {
             clearedCache++;
             gateway.browserCacheBytes = 0;
           },
+          onClearBrowserCookies: () async => clearedCookies++,
         ),
       );
       await tester.pumpAndSettle();
@@ -164,6 +166,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(clearedCache, 1);
+      expect(clearedCookies, 1);
       expect(controller.browserHistory.isEmpty, isTrue);
       expect(controller.hasBrowserCleanupData, isFalse);
       expect(exited, 1);

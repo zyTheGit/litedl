@@ -7,6 +7,8 @@ const MethodChannel _kEngineChannel = MethodChannel('com.litedl.app/engine');
 ///
 /// 先触发 WebView 内存/Chromium 缓存驱逐，再等待原生磁盘缓存异步清理完成并
 /// 扫除 `Code Cache` 等残余目录；Cookie、localStorage 与已下载视频均不受影响。
+/// 需要连登录态一起清时，调用方须另行调用 [clearBrowserCookiesAndSiteData]
+/// （退出清理与设置页「清除缓存与浏览记录」均为双调用）。
 /// 失败时向上抛，让调用方提示真实结果，而不是"点了没反应却报成功"。
 Future<void> clearBrowserCache() async {
   Object? webViewError;
