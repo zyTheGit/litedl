@@ -1,5 +1,14 @@
 # 变更说明
 
+## 2026-12-21 · v1.0.3 退出清理与画质修复
+
+- 退出清理与「清理并退出」在清除网页缓存的同时清除 Cookie 与站点数据，确认弹窗文案明确标注含 Cookie 与登录态；缓存、Cookie/站点数据与浏览记录三项独立清理，单项失败不阻断退出。
+- 下载页标题栏新增「清空」当前分段：只删除当前分段（下载中 / 已完成）的任务记录，不删除已下载的文件；批量清空需二次确认。标题栏操作抽离为 `DownloadsHeaderActions`，批量 / 新建按钮改为带边框的紧凑样式。
+- 嗅探结果「清空」改为二次确认弹窗，避免误触一键清空当前标签页全部候选；顶栏抽离为 `SniffHeaderRow`。
+- 播放器自动画质档实际切换到最高码流，修复底栏显示 1080P 却仍播放原始低码率源的问题；手动锁定画质落盘持久化（SharedPreferences），冷启动自动回填，恢复自动档同步清除落盘记录。
+- 验证：`flutter analyze` 无问题；`flutter test` 320 项全部通过；`:app:testDebugUnitTest --tests "com.litedl.app.*" -x compileFlutterBuildDebug` 通过；release APK 构建成功且 arm64-v8a 体积 ≤ 18 MiB。
+- 限制：画质锁档按 `sourceKey` 记忆，最多保留 32 条，落盘数据损坏时降级为空；批量清空仅删除任务记录。
+
 ## 2026-12-17 · v1.0.2 应用内自动更新
 
 - 发版工作流在 GitHub Releases 追加 `update.json`（versionName、versionCode、更新说明及三个 ABI 安装包地址与 SHA-256），作为客户端轮询的唯一版本源。
